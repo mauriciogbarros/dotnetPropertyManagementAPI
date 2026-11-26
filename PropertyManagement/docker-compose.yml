@@ -1,14 +1,14 @@
 services:
   db:
-    image: postgres:18.4
+    image: postgres:18.7
     environment:
-      POSTGRES_DB: PropertyManagement.db
-      POSTGRES_USER: Mauricio
-      POSTGRES_PASSWORD: PropertyManagement
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Password is required}
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
 
 volumes:
   postgres_data:

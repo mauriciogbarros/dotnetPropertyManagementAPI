@@ -70,7 +70,7 @@ dotnet build
 1. Run the application
 
 ```shell
-dotnet run --project src/API/API.csproj
+dotnet run --project PropertyManagement/backend/PropertyManagement.Api/PropertyManagement.Api.csproj
 ```
 
 2. Access the API in your browser or using a tool like `Thunder Client`:
@@ -89,4 +89,3 @@ Contributions are welcome! If you find any issues or have suggestions for improv
 This project is licensed under the [MIT License](./License.md)
 
 # TO-DOs
-- Replace hardcoded credentials in `docker-compose.yml` with environment variables
