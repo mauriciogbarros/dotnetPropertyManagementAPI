@@ -16,6 +16,8 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: PropertyManagement/global.json
 
       - name: Restore
         run: dotnet restore
@@ -26,9 +28,9 @@ jobs:
         working-directory: PropertyManagement
 
       - name: Build
-        run: dotnet build --no-restore --verbosity diagnostic
+        run: dotnet build --no-restore
         working-directory: PropertyManagement
 
       - name: Test
-        run: dotnet test --no-build --verbosity diagnostic
+        run: dotnet test --no-build
         working-directory: PropertyManagement
