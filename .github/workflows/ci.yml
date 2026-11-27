@@ -2,6 +2,9 @@ name: CI
 
 on:
   push:
+    branches:
+      - main
+  pull_request:
 
 jobs:
   build-and-test:
@@ -13,15 +16,13 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
 
       - name: Restore
-        run: dotnet Restore
+        run: dotnet restore
         working-directory: PropertyManagement
 
       - name: Format check
-        run: dotnet format --verify-no-changes --verbosity diagnostic
+        run: dotnet format --verify-no-changes
         working-directory: PropertyManagement
 
       - name: Build
