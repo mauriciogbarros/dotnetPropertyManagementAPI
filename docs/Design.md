@@ -14,7 +14,7 @@
 6. [Permission matrix](#6-permission-matrix)
 7. [Business rules and invariants](#7-business-rules-and-invariants)
 8. [Decision log](#8-decision-log)
-9. [Future improvements](#10-future-improvements)
+9. [Future improvements](#9-future-improvements)
 
 ---
 
@@ -56,10 +56,10 @@ This project is a **portfolio piece** built to practice .NET development and sys
 - A user can be:
   - **Tenant**
     - Rents a private unit through a **lease**;
-    - Can open a **maintenance ticket**, coment on it, and set its status to *resolved*;
+    - Can open a **maintenance ticket**, comment on it, and set its status to *resolved*;
     - Make a move out **request**.
   - **Employee**
-    - Part of ther personnel responsible for running the building;
+    - Part of the personnel responsible for running the building;
     - Can be:
       - **Technician**, responsible for the maintenance work and have **skills** that match a **ticket** **category**, and can view the **maintenance history** for all the **units**.
       - **Manager**, responsible for overseeing finances, accounts, leases, and maintenance.
@@ -74,7 +74,17 @@ This project is a **portfolio piece** built to practice .NET development and sys
 
 ### 1.4 Delivery phasing
 
-The core system covers accounts and access, units and appliances, leases, occupants, move-out requests, and maintenance tickets with categories and events. A **financial milestone** follows: time entries (decided), plus charges, payments, and financial reports (planned, see section 9).
+The core system covers accounts and access, units and appliances, leases, occupants, move-out requests, and maintenance tickets with categories and events. A **financial milestone** follows: time entries (decided), plus charges, payments, and financial reports.
+
+The milestones planned for this project are listed below. (See [Plan.md](Plan.md) for more details.)
+
+- **M0** (Week 1): Foundations
+- **M1** (Weeks 2 to 4): Identity and accounts
+- **M2** (Weeks 5 and 6): Building structure
+- **M3** (Weeks 7 and 8): Leasing
+- **M4** (Weeks 9 to 13): Maintenance tickets
+- **M5** (Weeks 14 to 16): Financial milestone
+- **M6** (Weeks 17 and 18): Hardening and release
 
 ---
 
@@ -83,7 +93,7 @@ The core system covers accounts and access, units and appliances, leases, occupa
 | Actor | Responsibilities |
 |---|---|
 | **Tenant** | Views own payment history. Requests move-out. Opens maintenance tickets for their own unit and comments on tickets they opened. Views the maintenance history of their unit for the period of their lease. Confirms completed work by setting a ticket to Resolved. Manages the occupants (family members) on their lease. Edits their own profile. |
-| **Technician** | Has a list of skills. Works on tickets assigned to them: starts work, reports work done, comments. Views the maintenance history of the whole property. Logs time on for the work done on their assigned tickets. Sees their own wage history. May request a category review on an assigned Open ticket. |
+| **Technician** | Has a list of skills. Works on tickets assigned to them: starts work, reports work done, comments. Views the maintenance history of the whole property. Logs time for the work done on their assigned tickets. Sees their own wage history. May request a category review on an assigned Open ticket. |
 | **Manager** | Tracks financial data for the whole property. Creates tenant, technician, and manager accounts. Views all information about the property and each unit. Manages leases, occupants, and move-out requests. Adjusts unit rates and wages. Manages the skill list and appliances. Opens and assigns tickets, changes categories, and is the only role that can close a ticket. |
 | **Admin** | Programmer-type account that maintains the building's structure: creates units, edits core unit data, and decommissions units. Creates, views, edits, and deactivates manager accounts (account data only, never wages). Changes any account's email. The first admin is how a new installation gets its first manager. Has no access to tickets, leases, payments, or wages. They are not part of the building's payroll. |
 | **Occupant** | Not an actor. A household member listed on a lease (for example, a family member). Has no login. |
@@ -708,7 +718,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 | Rent charges are unique per lease, period, and type. | Database |
 | Wage and rate histories are append-only and never overlap. | Domain and database |
 | Email is unique, case-insensitive. | Database |
-| Only the transitions in section 5.3 are possible. Every status change needs a comment. | `MaintenanceTicket` entity |
+| Only the transitions in section 5.1 are possible. Every status change needs a comment. | `MaintenanceTicket` entity |
 | A Closed ticket rejects every mutation (status, category, assignment, comments, time entries) from every role. | `MaintenanceTicket` entity |
 | Category changes only while Open, only by a manager, and they clear the assignment. | `MaintenanceTicket` entity |
 | A technician can be assigned only if their skills include the ticket's category. | Application service (assignment) |
@@ -724,7 +734,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 ### Architecture
 
 - Clean Architecture with four layers: Domain, Application, Infrastructure, and API.
-- One test project per layer.
+- One test project per layer (unit tests for Domain and Application, integration tests for Infrastructure and API), plus an architecture test project.
 - Persistence is PostgreSQL, accessed through the Infrastructure layer via EF Core.
 - Frontend is a minimal Blazor WebAssembly application.
 
@@ -811,13 +821,13 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - **Error format:** Problem Details (RFC 7807) using ASP.NET Core's built-in `ProblemDetails`.
 - **API versioning:** not versioned. Noted as a future improvement.
 - **Logging:** Serilog from the start, console sink for local development.
-- **Local startup:** Docker Compose runs PostgreSQL only. API and frontend are started with `dotnet run` or `dotnet watch`. Full containerisation noted as a future improvement.
+- **Local startup:** during development, Docker Compose runs PostgreSQL only. API and frontend are started with `dotnet run` or `dotnet watch`. Full containerisation of the API and frontend comes with the hardening milestone (M6).
 
 ### Bootstrapping
 
 - An EF Core data seeder runs on startup and creates one admin account if none exists, skipping if one is already present.
 - Admin credentials are read from environment variables.
-- A `.env.example` file at the repo root lists the required variables with placeholder values.
+- A `.env.example` file in `PropertyManagement/`, next to `docker-compose.yml`, lists the required variables with placeholder values.
 - Seed data is limited to one admin account for now. More detailed seed data will be added as the system matures.
 
 ---
@@ -835,9 +845,5 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - A separate ticket category table with a skill mapping, if one category ever needs several skills.
 - Email verification at account creation.
 - API versioning.
-- Full containerisation of the API and frontend with Docker Compose.
 - Configurable rules for automatically re-enabling move-out requests after a rejection.
 - Approval document attached to move-out cancellations.
-
-
-For that reason it is designed first: entities, relationships, business rules, workflow, and permissions are settled in this document before any database or code is created.

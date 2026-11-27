@@ -28,6 +28,8 @@
 Solution layout (already scaffolded):
 
 ```
+.github/workflows/     (CI)
+docs/                  (Design.md, Plan.md, ADRs)
 PropertyManagement/
   backend/
     PropertyManagement.Domain/
@@ -40,9 +42,9 @@ PropertyManagement/
     PropertyManagement.Infrastructure.IntegrationTests/
     PropertyManagement.Api.IntegrationTests/
     PropertyManagement.Architecture.Tests/
-  frontend/
-  docs/            (Design.md, Plan.md, ADRs)
+  frontend/            (added in M1)
   docker-compose.yml
+  .env.example
   global.json
   Directory.Packages.props
   Directory.Build.props
@@ -84,7 +86,7 @@ PropertyManagement/
 | Application unit | `Application.UnitTests` | xUnit, NSubstitute | Use-case orchestration, assignment eligibility, authorization handlers. |
 | Persistence integration | `Infrastructure.IntegrationTests` | Testcontainers (PostgreSQL), Respawn | Mappings, migrations, constraints, queries. |
 | API integration | `Api.IntegrationTests` | WebApplicationFactory, Testcontainers | End-to-end per role, including forbidden paths and error responses. |
-| Architecture | `Architecture.Tests` | NetArchTest | Domain depends on nothing. Application never references Infrastructure. |
+| Architecture | `Architecture.Tests` | NetArchTest | Domain depends on no other layer and not on EF Core. Application never references Infrastructure or Api. Infrastructure never references Api. |
 
 Placement notes:
 
@@ -102,7 +104,7 @@ Docker sits outside the architectural layers. It is tooling, used in three ways:
 2. **Tests:** Testcontainers starts a throwaway PostgreSQL through Docker, locally and in CI.
 3. **Packaging:** a multi-stage Dockerfile for the API and a Compose file that starts the API, database, and frontend with one command. This comes at the end (M6).
 
-A `.env.example` file at the repo root will be created alongside the admin seeder (M1, Week 3), listing all required environment variables with placeholder values.
+A `.env.example` file in `PropertyManagement/`, next to `docker-compose.yml`, lists all required environment variables with placeholder values. Copy it to `.env` (git-ignored) and fill in real values. Already in place.
 
 ---
 
@@ -128,16 +130,17 @@ Built in thin slices after each backend milestone. The API client is generated f
 - `global.json` pinning SDK to `10.0.402`.
 - Docker Compose with PostgreSQL.
 - GitHub Actions CI: restore, format check, build, test.
-- Architecture test project scaffolded.
+- Architecture tests enforcing the layer dependencies and keeping EF Core out of the Domain.
+- `.env.example` for the Compose credentials and the first admin account.
 - `Design.md` and `Plan.md` in `/docs`.
-- All open decisions from `Design.md` section 9 resolved and recorded.
+- All open decisions from `Design.md` section 8 resolved and recorded.
 
 **Done when:** CI is green and `docker compose up` provides a database. ✅
 
 ### M1: Identity and accounts (Weeks 2 to 4)
 
 - **Week 2:** User hierarchy in the domain (Tenant, Employee, Manager, Technician, Admin). EF mappings with table-per-type, the credentials table, and case-insensitive unique email. First migration. Testcontainers setup and persistence tests.
-- **Week 3:** Login use case, password hashing, JWT issuance (HttpOnly cookies, 30-minute access token, 7-day refresh token rotated on use), role claims, authorization skeleton. FluentValidation, Problem Details, global exception handling, Serilog, OpenAPI with a UI. EF Core data seeder for the first admin account (credentials from environment variables). Create `.env.example`.
+- **Week 3:** Login use case, password hashing, JWT issuance (HttpOnly cookies, 30-minute access token, 7-day refresh token rotated on use), role claims, authorization skeleton. FluentValidation, Problem Details, global exception handling, Serilog, OpenAPI with a UI. EF Core data seeder for the first admin account (credentials from environment variables, already listed in `.env.example`).
 - **Week 4:** Account endpoints: create, view, edit (name, phone, date of birth), deactivate, reactivate, and change email (with an email sender abstraction that logs in development). Audit fields through a `SaveChanges` interceptor. API tests for the account rows of the permission matrix. Login and accounts screens (Blazor).
 
 **Done when:** the admin creates a manager, who creates a tenant and a technician, and you can log in as each.
