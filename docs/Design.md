@@ -109,7 +109,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 | **User** | The base record for every person with an account. | First name, last name, date of birth, phone number, email, active flag, created and updated timestamps. Email is the login identifier and is unique (case-insensitive).  Subtypes are Tenant, Employee, and Admin. |
 | **UserCredential** | Holds the secrets and login state of a user. | Password hash, failed-attempt count, lockout end, last login. Kept apart from `User` so the domain model has no authentication concerns. |
 | **Tenant** | A person who rents a private unit. | Emergency contact and status. Which unit they occupy comes from their lease, never from a column on the tenant. |
-| **Employee** (abstract) | A staff member. | Hire date, termination date, employment status, emergency contact. Subtypes are Manager and Technician. |
+| **Employee** (abstract) | A staff member. | Hire date, termination date, employment status, emergency contact, notes. Notes are free text, editable by managers only (for example, to record a previous employment period on rehire). Subtypes are Manager and Technician. |
 | **Manager** | An employee with operational authority over the building. | No extra data. The role determines what they can see and do (section 6). |
 | **Technician** | An employee who performs maintenance work. | Skills, assigned tickets, time entries. |
 | **Admin** | A user type for structural and system administration. | No extra data. Can view and edit manager accounts. Has no access to tickets, leases, payments, or wages (a boundary that may be revisited later). |
@@ -196,6 +196,7 @@ erDiagram
     string employment_status
     string emergency_contact_name
     string emergency_contact_phone
+    string notes
   }
   MANAGER {
     uuid employee_id PK, FK
@@ -585,8 +586,7 @@ stateDiagram-v2
 - Any account can be deactivated by a manager. Manager accounts can also be deactivated by an admin.
 - A deactivated account cannot log in.
 - **Tenant reactivation** requires a new active lease. The manager creates the lease, which reactivates the tenant account.
-- **Employee reactivation** follows the onboarding workflow (section 5.6). A new hire date is recorded.
-- Rehire always creates a **new account**. A terminated employee who returns to the building gets a new user record.
+- **Employee reactivation** happens only through rehire (section 5.6). The same account is reused: there is no separate onboarding workflow and no new user record.
 - Former tenants retain read-only access to their own payment and ticket history after deactivation.
 
 ### 5.6 Employee onboarding and termination
@@ -606,6 +606,7 @@ stateDiagram-v2
   PendingTermination --> Active : termination cancelled
   PendingTermination --> Terminated : all open tickets reassigned
   Active --> Terminated : termination initiated, no open tickets
+  Terminated --> Active : rehired
   Terminated --> [*]
 ```
 
@@ -615,7 +616,13 @@ stateDiagram-v2
 - If the technician has **open assigned tickets**, the system blocks termination and requires the manager to reassign every open ticket before proceeding. The manager handling the termination becomes the new `created_by` on those tickets.
 - Once all open tickets are reassigned, termination is finalised: `employment_status` is set to Terminated, `is_active` is set to false, and the account cannot log in.
 - A terminated employee's time entries, wage history, and ticket history remain visible to managers.
-- Rehire creates a new account. The old account is never reactivated.
+
+#### Rehire
+
+- A terminated employee who returns is **rehired on the same account**. No new user record is created, which also keeps the email unique.
+- Rehire sets `employment_status` back to Active, records the new `hire_date`, clears `termination_date`, and sets `is_active` to true.
+- The previous hire and termination dates are overwritten. The manager records the previous employment period in the employee's `notes`.
+- Only managers can edit `notes`.
 
 ---
 
@@ -643,6 +650,7 @@ Changing your own email requires the current password, a unique address, and con
 |---|---|---|---|---|
 | View wage history | — | Own | Yes | — |
 | Adjust any wage, including own | — | — | Yes | — |
+| Rehire a terminated employee, edit employee notes | — | — | Yes | — |
 | Manage the skill list and technician skills | — | View own | Yes | — |
 | Log time entries (ticket not Closed) | — | Assigned | Yes | — |
 
@@ -785,10 +793,11 @@ Former tenants keep **read-only** access to their own payment and ticket history
 
 ### Employee lifecycle
 
-- Rehire always creates a new account. A terminated employee who returns gets a new user record.
+- Rehire reuses the existing account: employment status returns to Active, the new hire date is recorded, the termination date is cleared, and the account is activated. There is no separate onboarding workflow on rehire. Reusing the account keeps the email unique and the person's history in one place.
+- The previous employment period is overwritten on rehire. Managers record it in a free-text `notes` field on Employee, which only managers can edit.
 - A terminated employee's time entries, wage history, and ticket history remain visible to managers.
 - A technician cannot be terminated while they have open assigned tickets. The manager handling the termination must reassign all open tickets first, becoming the new `created_by` on each.
-- Tenant reactivation requires a new active lease. Employee reactivation follows the onboarding workflow.
+- Tenant reactivation requires a new active lease. Employee reactivation happens only through rehire.
 
 ### Maintenance
 
