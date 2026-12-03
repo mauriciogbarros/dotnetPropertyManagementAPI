@@ -29,10 +29,13 @@ public class UserCredential
       ArgumentException.ThrowIfNullOrWhiteSpace(value);
       field = value;
     }
-  } = string.Empty;
+  } = null!;
   public int FailedAttempts { get; private set; }
   public DateTimeOffset? LockoutEnd { get; private set; }
   public DateTimeOffset? LastLogin { get; private set; }
+
+  // Used by EF Core when loading from the database
+  private UserCredential() { }
 
   public UserCredential(Guid userId, string passwordHash)
   {
@@ -58,6 +61,13 @@ public class UserCredential
 
   public void RecordSuccessfulLogin(DateTimeOffset now)
   {
+    if (IsLockedOut(now))
+    {
+      throw new InvalidOperationException
+      (
+        "Cannot record a successful login while the account is locked out."
+      );
+    }
     FailedAttempts = 0;
     LockoutEnd = null;
     LastLogin = now;

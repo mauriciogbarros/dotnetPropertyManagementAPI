@@ -82,6 +82,7 @@ public abstract partial class User : Entity
 
   public DateTimeOffset UpdatedAt { get; private set; }
 
+  // Used by EF Core when loading from the database
   protected User() { }
 
   protected User

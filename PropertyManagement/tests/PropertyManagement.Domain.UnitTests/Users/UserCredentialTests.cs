@@ -28,7 +28,7 @@ public class UserCredentialTests
   }
 
   [Fact]
-  public void Constructor_WithBlankUserId_Throws() => Assert.ThrowsAny<ArgumentException>
+  public void Constructor_WithEmptyUserId_Throws() => Assert.ThrowsAny<ArgumentException>
   (
     () => new UserCredential(Guid.Empty, _passwordHash)
   );
@@ -63,7 +63,7 @@ public class UserCredentialTests
   }
 
   [Fact]
-  public void RecordFailedLogin_ReachesLimit_NotIncrementsFailedAttempt()
+  public void RecordFailedLogin_ReachesLimit_ResetsFailedAttempts()
   {
     UserCredential userCredential = CreateUserCredential();
     userCredential.RecordFailedLogin(_now);
@@ -204,6 +204,37 @@ public class UserCredentialTests
     Assert.Equal(_now, userCredential.LastLogin);
   }
 
+  [Fact]
+  public void RecordSuccessfulLogin_WhileLockedOut_Throws()
+  {
+    UserCredential userCredential = CreateUserCredential();
+    userCredential.RecordFailedLogin(_now);
+    userCredential.RecordFailedLogin(_now);
+    userCredential.RecordFailedLogin(_now);
+
+    Assert.Throws<InvalidOperationException>
+    (
+      () => userCredential.RecordSuccessfulLogin(_now)
+    );
+  }
+
+  [Fact]
+  public void RecordSuccessfulLogin_WhileLockedOut_KeepsLoginUnchanged()
+  {
+    UserCredential userCredential = CreateUserCredential();
+    userCredential.RecordSuccessfulLogin(_now);
+    DateTimeOffset afterSuccessfulLogin = _now.AddHours(1);
+    userCredential.RecordFailedLogin(afterSuccessfulLogin);
+    userCredential.RecordFailedLogin(afterSuccessfulLogin);
+    userCredential.RecordFailedLogin(afterSuccessfulLogin);
+
+    Assert.Throws<InvalidOperationException>
+    (
+      () => userCredential.RecordSuccessfulLogin(afterSuccessfulLogin)
+    );
+    Assert.Equal(_now, userCredential.LastLogin);
+  }
+
   [Theory]
   [InlineData(null)]
   [InlineData("")]
@@ -218,5 +249,4 @@ public class UserCredentialTests
       () => userCredential.ResetPasswordHash(resetPasswordHash!)
     );
   }
-
 }
