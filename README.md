@@ -54,23 +54,44 @@ git clone https://github.com/mauriciogbarros/dotnetPropertyManagementApi
 cd dotnetPropertyManagementApi
 ```
 
-3. Restore NuGet packages:
+3. Navigate to the source code directory:
+
+```shell
+cd PropertyManagement
+```
+
+4. Restore NuGet packages:
 
 ```shell
 dotnet restore
 ```
 
-4. Build the project:
+5. Build the project:
 
 ```shell
 dotnet build
 ```
 
+6. Set up the database. This needs a running Docker engine, such as Docker Desktop, OrbStack, or Colima. Copy the environment template:
+
+```shell
+cp .env.example .env
+```
+
+Open `.env` and replace the placeholder values. `POSTGRES_PASSWORD` is required, and Compose stops with an error if it is missing. Then start PostgreSQL:
+
+```shell
+docker compose up -d
+docker compose ps
+```
+
+The `db` service should show `Up`. PostgreSQL applies the database name, user, and password only the first time it initialises an empty volume. If you change them later, recreate the volume with `docker compose down -v`, which **deletes all data**, and then run `docker compose up -d` again.
+
 ## Usage
 1. Run the application
 
 ```shell
-dotnet run --project PropertyManagement/backend/PropertyManagement.Api/PropertyManagement.Api.csproj
+dotnet run --project backend/PropertyManagement.Api/PropertyManagement.Api.csproj
 ```
 
 2. Access the API in your browser or using a tool like `Thunder Client`:

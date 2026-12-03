@@ -761,7 +761,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 ### Users and access
 
 - A pure domain `User` with a separate **credentials** table. `UserCredential` is its own domain entity, linked by `user_id`, and holds only the password hash, never the raw password ([ADR 0002](adr/0002-user-credentials-in-domain.md)).
-- **Login lockout:** 3 consecutive failed attempts lock the account for 2 hours. Failures during a lock are ignored. A successful login or a password reset clears the count and the lock.
+- **Login lockout:** 3 consecutive failed attempts lock the account for 2 hours. Failures during a lock are ignored. A password reset clears the count and the lock. A successful login clears the count, but is refused while the account is locked.
 - **Email is the only login identifier.** There is no username. Emails are unique (case-insensitive).
 - Tenant, Employee, and Admin are subclasses of User. Manager and Technician are subclasses of Employee.
 - Admin is a user type with no data of its own.

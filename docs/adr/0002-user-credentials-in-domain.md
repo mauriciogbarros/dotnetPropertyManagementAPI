@@ -61,6 +61,7 @@ The policy values (3 attempts, 2 hours) are public constants on the entity, `Max
 - The policy values are constants, not configuration. Changing them needs a code change and a deployment. That is acceptable for a single building.
 - Because the tests compute times from the public constants, no test fails if the values change. They are protected by review only.
 - A successful login is not refused by the entity itself while the account is locked. The rule "check `IsLockedOut` first" is enforced by the Application use case and must be covered by its tests.
+  - **Update (2026-12-03): resolved.** `RecordSuccessfulLogin(now)` now throws `InvalidOperationException` while the account is locked, and changes nothing. The Application use case should still check `IsLockedOut(now)` first so it can return a clear "account locked" response, but the entity no longer depends on it.
 - There is no rate limiting per IP address or across accounts. That is a separate concern, for the API layer, if needed.
 
 ### To keep doing
