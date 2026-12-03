@@ -107,7 +107,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 | Entity | Role in the system | Key points |
 |---|---|---|
 | **User** | The base record for every person with an account. | First name, last name, date of birth, phone number, email, active flag, created and updated timestamps. Email is the login identifier and is unique (case-insensitive).  Subtypes are Tenant, Employee, and Admin. |
-| **UserCredential** | Holds the secrets and login state of a user. | Password hash, failed-attempt count, lockout end, last login. Kept apart from `User` so the domain model has no authentication concerns. |
+| **UserCredential** | Holds the secrets and login state of a user. | Password hash, failed-attempt count, lockout end, last login. Kept apart from `User` so the domain model has no authentication concerns. Owns the lockout policy (see [ADR 0002](adr/0002-user-credentials-in-domain.md)). |
 | **Tenant** | A person who rents a private unit. | Emergency contact and status. Which unit they occupy comes from their lease, never from a column on the tenant. |
 | **Employee** (abstract) | A staff member. | Hire date, termination date, employment status, emergency contact, notes. Notes are free text, editable by managers only (for example, to record a previous employment period on rehire). Subtypes are Manager and Technician. |
 | **Manager** | An employee with operational authority over the building. | No extra data. The role determines what they can see and do (section 6). |
@@ -760,7 +760,8 @@ Former tenants keep **read-only** access to their own payment and ticket history
 
 ### Users and access
 
-- A pure domain `User` with a separate **credentials** table.
+- A pure domain `User` with a separate **credentials** table. `UserCredential` is its own domain entity, linked by `user_id`, and holds only the password hash, never the raw password ([ADR 0002](adr/0002-user-credentials-in-domain.md)).
+- **Login lockout:** 3 consecutive failed attempts lock the account for 2 hours. Failures during a lock are ignored. A successful login or a password reset clears the count and the lock.
 - **Email is the only login identifier.** There is no username. Emails are unique (case-insensitive).
 - Tenant, Employee, and Admin are subclasses of User. Manager and Technician are subclasses of Employee.
 - Admin is a user type with no data of its own.
@@ -831,6 +832,11 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - **API versioning:** not versioned. Noted as a future improvement.
 - **Logging:** Serilog from the start, console sink for local development.
 - **Local startup:** during development, Docker Compose runs PostgreSQL only. API and frontend are started with `dotnet run` or `dotnet watch`. Full containerisation of the API and frontend comes with the hardening milestone (M6).
+- **Identifiers:** entities get a `Guid` version 7 id, generated in the domain when the object is created (`Entity` base class), not by the database. The object has its identity before it is saved, and v7 ids are time-ordered, which keeps indexes compact.
+- **Audit timestamps:** `CreatedAt` and `UpdatedAt` are set by a `SaveChanges` interceptor in Infrastructure, never by domain code. They are not business data.
+- **Domain modelling:** properties have private setters. State changes go through methods named after the business action (`UpdatePersonalInfo`, `Deactivate`, `RecordFailedLogin`). Validation lives in the domain and throws `ArgumentException` for invalid input. EF Core loads entities through backing fields or a non-public constructor, so validation runs only for new input.
+- **Time:** domain code never reads the system clock. Time-dependent methods take a `DateTimeOffset now` parameter, and the Application layer supplies it from `TimeProvider`. Dates without a time (birth, hire) use `DateOnly`. Timestamps use `DateTimeOffset` in UTC.
+- **Email validation:** the domain trims the address and applies a simple sanity pattern (`something@something.something`). Full validation is the confirmation link. FluentValidation repeats the format check at the API edge to return a clean 400.
 
 ### Bootstrapping
 
