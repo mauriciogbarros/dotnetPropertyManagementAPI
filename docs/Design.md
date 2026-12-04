@@ -109,7 +109,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 | **User** | The base record for every person with an account. | First name, last name, date of birth, phone number, email, active flag, created and updated timestamps. Email is the login identifier and is unique (case-insensitive).  Subtypes are Tenant, Employee, and Admin. |
 | **UserCredential** | Holds the secrets and login state of a user. | Password hash, failed-attempt count, lockout end, last login. Kept apart from `User` so the domain model has no authentication concerns. Owns the lockout policy (see [ADR 0002](adr/0002-user-credentials-in-domain.md)). |
 | **Tenant** | A person who rents a private unit. | Optional emergency contact (name and phone, set together). No status of its own: whether the account can log in comes from the user's active flag, and whether they currently rent comes from their lease. Which unit they occupy comes from their lease, never from a column on the tenant. |
-| **Employee** (abstract) | A staff member. | Hire date, termination date, employment status, emergency contact, notes. Notes are free text, editable by managers only (for example, to record a previous employment period on rehire). Subtypes are Manager and Technician. |
+| **Employee** (abstract) | A staff member. | Hire date, termination date, employment status, required emergency contact (name and phone), notes. Notes are free text, editable by managers only (for example, to record a previous employment period on rehire). Subtypes are Manager and Technician. |
 | **Manager** | An employee with operational authority over the building. | No extra data. The role determines what they can see and do (section 6). |
 | **Technician** | An employee who performs maintenance work. | Skills, assigned tickets, time entries. |
 | **Admin** | A user type for structural and system administration. | No extra data. Can view and edit manager accounts. Has no access to tickets, leases, payments, or wages (a boundary that may be revisited later). |
@@ -193,8 +193,8 @@ erDiagram
     date hire_date
     date termination_date
     string employment_status
-    string emergency_contact_name
-    string emergency_contact_phone
+    string emergency_contact_name "required"
+    string emergency_contact_phone "required"
     string notes
   }
   MANAGER {
@@ -767,6 +767,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - Admin is a user type with no data of its own.
 - **Tenant has no status column.** `is_active` on `user` already says whether the account can log in, and the lease says whether the tenant currently rents. A separate status would duplicate both and could contradict them.
 - **A tenant's emergency contact is optional.** It is an `EmergencyContact` value object (name and phone), so when present both parts are valid. When absent, both columns are null.
+- **An employee's emergency contact is required.** An employer is expected to have someone to call if a staff member is hurt or falls ill at work. A tenant is a customer, so for them it stays optional. Both use the same `EmergencyContact` value object; only whether it may be missing differs (`EmergencyContact` on Employee, `EmergencyContact?` on Tenant).
 - A live-in superintendent would use a separate account with a personal email for their unit.
 - Wages and rates have effective-dated history. Employees have an hourly wage.
 - Managers can adjust their own wage. The README records this, and attaching an approval document (for example from a board of directors) is a future improvement.
