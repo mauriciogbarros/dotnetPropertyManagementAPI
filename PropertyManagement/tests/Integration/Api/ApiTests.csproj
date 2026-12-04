@@ -1,6 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <AssemblyName>PropertyManagement.Api.IntegrationTests</AssemblyName>
+    <RootNamespace>PropertyManagement.Api.IntegrationTests</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\backend\PropertyManagement.Domain\PropertyManagement.Domain.csproj" />
+    <ProjectReference Include="..\..\..\backend\Api\Api.csproj" />
   </ItemGroup>
 
 </Project>

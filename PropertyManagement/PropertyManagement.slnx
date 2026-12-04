@@ -1,15 +1,19 @@
 <Solution>
   <Folder Name="/backend/">
-    <Project Path="backend/PropertyManagement.Api/PropertyManagement.Api.csproj" />
-    <Project Path="backend/PropertyManagement.Application/PropertyManagement.Application.csproj" />
-    <Project Path="backend/PropertyManagement.Domain/PropertyManagement.Domain.csproj" />
-    <Project Path="backend/PropertyManagement.Infrastructure/PropertyManagement.Infrastructure.csproj" />
+    <Project Path="backend/Api/Api.csproj" />
+    <Project Path="backend/Application/Application.csproj" />
+    <Project Path="backend/Domain/Domain.csproj" />
+    <Project Path="backend/Infrastructure/Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/PropertyManagement.Api.IntegrationTests/PropertyManagement.Api.IntegrationTests.csproj" />
-    <Project Path="tests/PropertyManagement.Application.UnitTests/PropertyManagement.Application.UnitTests.csproj" />
-    <Project Path="tests/PropertyManagement.Architecture.Tests/PropertyManagement.Architecture.Tests.csproj" />
-    <Project Path="tests/PropertyManagement.Domain.UnitTests/PropertyManagement.Domain.UnitTests.csproj" />
-    <Project Path="tests/PropertyManagement.Infrastructure.IntegrationTests/PropertyManagement.Infrastructure.IntegrationTests.csproj" />
+    <Project Path="tests/Architecture/ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/Api/ApiTests.csproj" />
+    <Project Path="tests/Integration/Infrastructure/InfrastructureTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Unit/">
+    <Project Path="tests/Unit/Application/ApplicationTests.csproj" />
+    <Project Path="tests/Unit/Domain/DomainTests.csproj" />
   </Folder>
 </Solution>

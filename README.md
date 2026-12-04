@@ -91,7 +91,7 @@ The `db` service should show `Up`. PostgreSQL applies the database name, user, a
 1. Run the application
 
 ```shell
-dotnet run --project backend/PropertyManagement.Api/PropertyManagement.Api.csproj
+dotnet run --project backend/Api/Api.csproj
 ```
 
 2. Access the API in your browser or using a tool like `Thunder Client`:

@@ -32,24 +32,27 @@ Solution layout (already scaffolded):
 docs/                  (Design.md, Plan.md, ADRs)
 PropertyManagement/
   backend/
-    PropertyManagement.Domain/
-    PropertyManagement.Application/
-    PropertyManagement.Infrastructure/
-    PropertyManagement.Api/
+    Domain/                  (Domain.csproj)
+    Application/             (Application.csproj)
+    Infrastructure/          (Infrastructure.csproj)
+    Api/                     (Api.csproj)
   tests/
-    PropertyManagement.Domain.UnitTests/
-    PropertyManagement.Application.UnitTests/
-    PropertyManagement.Infrastructure.IntegrationTests/
-    PropertyManagement.Api.IntegrationTests/
-    PropertyManagement.Architecture.Tests/
+    Architecture/            (ArchitectureTests.csproj)
+    Integration/
+      Api/                   (ApiTests.csproj)
+      Infrastructure/        (InfrastructureTests.csproj)
+    Unit/
+      Application/           (ApplicationTests.csproj)
+      Domain/                (DomainTests.csproj)
   frontend/            (added in M1)
   docker-compose.yml
   .env.example
   global.json
   Directory.Packages.props
   Directory.Build.props
-  .editorconfig
 ```
+
+Folder and project file names are short. Every project sets `AssemblyName` and `RootNamespace` explicitly, so assemblies and namespaces keep the full `PropertyManagement.<Layer>` names (for example `PropertyManagement.Domain.UnitTests`). Tests are grouped by kind (unit or integration), and each test project is named `<Layer>Tests.csproj` so that no two projects in the solution share a name. `.editorconfig` and `.gitattributes` are at the repository root.
 
 ---
 

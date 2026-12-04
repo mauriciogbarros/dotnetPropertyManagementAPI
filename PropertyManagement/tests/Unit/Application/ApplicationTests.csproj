@@ -1,6 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <AssemblyName>PropertyManagement.Application.UnitTests</AssemblyName>
+    <RootNamespace>PropertyManagement.Application.UnitTests</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\backend\PropertyManagement.Api\PropertyManagement.Api.csproj" />
+    <ProjectReference Include="..\..\..\backend\Application\Application.csproj" />
   </ItemGroup>
 
 </Project>
