@@ -108,7 +108,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 |---|---|---|
 | **User** | The base record for every person with an account. | First name, last name, date of birth, phone number, email, active flag, created and updated timestamps. Email is the login identifier and is unique (case-insensitive).  Subtypes are Tenant, Employee, and Admin. |
 | **UserCredential** | Holds the secrets and login state of a user. | Password hash, failed-attempt count, lockout end, last login. Kept apart from `User` so the domain model has no authentication concerns. Owns the lockout policy (see [ADR 0002](adr/0002-user-credentials-in-domain.md)). |
-| **Tenant** | A person who rents a private unit. | Emergency contact and status. Which unit they occupy comes from their lease, never from a column on the tenant. |
+| **Tenant** | A person who rents a private unit. | Optional emergency contact (name and phone, set together). No status of its own: whether the account can log in comes from the user's active flag, and whether they currently rent comes from their lease. Which unit they occupy comes from their lease, never from a column on the tenant. |
 | **Employee** (abstract) | A staff member. | Hire date, termination date, employment status, emergency contact, notes. Notes are free text, editable by managers only (for example, to record a previous employment period on rehire). Subtypes are Manager and Technician. |
 | **Manager** | An employee with operational authority over the building. | No extra data. The role determines what they can see and do (section 6). |
 | **Technician** | An employee who performs maintenance work. | Skills, assigned tickets, time entries. |
@@ -185,9 +185,8 @@ erDiagram
   }
   TENANT {
     uuid user_id PK, FK
-    string emergency_contact_name
-    string emergency_contact_phone
-    string status
+    string emergency_contact_name "optional, set with phone"
+    string emergency_contact_phone "optional, set with name"
   }
   EMPLOYEE {
     uuid user_id PK, FK
@@ -419,6 +418,7 @@ erDiagram
   - Check constraints so Private units have a rate history and other unit types do not, and so fields like bedrooms are only set where they apply.
   - No overlapping effective-date ranges per employee in `wage_history`.
   - Case-insensitive unique email (`citext` or a unique index on the lowercased value).
+  - Check constraint on `tenant` so the emergency contact name and phone are either both set or both null.
 - **Concurrency token** on `maintenance_ticket` using PostgreSQL's `xmin` system column, which is why it is not drawn.
 - **Conventions in the diagram:** UUID keys, UTC `timestamptz`, `numeric` for money.
 - **Time entry** is part of the design and the diagram, but its table is created with the financial milestone.
@@ -765,6 +765,8 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - **Email is the only login identifier.** There is no username. Emails are unique (case-insensitive).
 - Tenant, Employee, and Admin are subclasses of User. Manager and Technician are subclasses of Employee.
 - Admin is a user type with no data of its own.
+- **Tenant has no status column.** `is_active` on `user` already says whether the account can log in, and the lease says whether the tenant currently rents. A separate status would duplicate both and could contradict them.
+- **A tenant's emergency contact is optional.** It is an `EmergencyContact` value object (name and phone), so when present both parts are valid. When absent, both columns are null.
 - A live-in superintendent would use a separate account with a personal email for their unit.
 - Wages and rates have effective-dated history. Employees have an hourly wage.
 - Managers can adjust their own wage. The README records this, and attaching an approval document (for example from a board of directors) is a future improvement.
