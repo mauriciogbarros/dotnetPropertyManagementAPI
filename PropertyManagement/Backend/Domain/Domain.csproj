@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>PropertyManagement.Backend.Domain</AssemblyName>
+    <RootNamespace>PropertyManagement.Backend.Domain</RootNamespace>
+  </PropertyGroup>
+
+</Project>

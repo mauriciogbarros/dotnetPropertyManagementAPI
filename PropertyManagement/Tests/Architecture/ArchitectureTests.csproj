@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>PropertyManagement.Tests.Architecture</AssemblyName>
+    <RootNamespace>PropertyManagement.Tests.Architecture</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NetArchTest.Rules" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Backend\Api\Api.csproj" />
+    <ProjectReference Include="..\..\Backend\Application\Application.csproj" />
+    <ProjectReference Include="..\..\Backend\Domain\Domain.csproj" />
+    <ProjectReference Include="..\..\Backend\Infrastructure\Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

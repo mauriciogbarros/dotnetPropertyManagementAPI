@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <AssemblyName>PropertyManagement.Backend.Application</AssemblyName>
+    <RootNamespace>PropertyManagement.Backend.Application</RootNamespace>
+  </PropertyGroup>
+
+</Project>

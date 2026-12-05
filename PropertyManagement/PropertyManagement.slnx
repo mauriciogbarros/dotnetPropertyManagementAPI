@@ -1,19 +1,19 @@
 <Solution>
-  <Folder Name="/backend/">
-    <Project Path="backend/Api/Api.csproj" />
-    <Project Path="backend/Application/Application.csproj" />
-    <Project Path="backend/Domain/Domain.csproj" />
-    <Project Path="backend/Infrastructure/Infrastructure.csproj" />
+  <Folder Name="/Backend/">
+    <Project Path="Backend/Api/Api.csproj" />
+    <Project Path="Backend/Application/Application.csproj" />
+    <Project Path="Backend/Domain/Domain.csproj" />
+    <Project Path="Backend/Infrastructure/Infrastructure.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Architecture/ArchitectureTests.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Architecture/ArchitectureTests.csproj" />
   </Folder>
-  <Folder Name="/tests/Integration/">
-    <Project Path="tests/Integration/Api/ApiTests.csproj" />
-    <Project Path="tests/Integration/Infrastructure/InfrastructureTests.csproj" />
+  <Folder Name="/Tests/Integration/">
+    <Project Path="Tests/Integration/Api/ApiTests.csproj" />
+    <Project Path="Tests/Integration/Infrastructure/InfrastructureTests.csproj" />
   </Folder>
-  <Folder Name="/tests/Unit/">
-    <Project Path="tests/Unit/Application/ApplicationTests.csproj" />
-    <Project Path="tests/Unit/Domain/DomainTests.csproj" />
+  <Folder Name="/Tests/Unit/">
+    <Project Path="Tests/Unit/Application/ApplicationTests.csproj" />
+    <Project Path="Tests/Unit/Domain/DomainTests.csproj" />
   </Folder>
 </Solution>

@@ -31,12 +31,12 @@ Solution layout (already scaffolded):
 .github/workflows/     (CI)
 docs/                  (Design.md, Plan.md, ADRs)
 PropertyManagement/
-  backend/
+  Backend/
     Domain/                  (Domain.csproj)
     Application/             (Application.csproj)
     Infrastructure/          (Infrastructure.csproj)
     Api/                     (Api.csproj)
-  tests/
+  Tests/
     Architecture/            (ArchitectureTests.csproj)
     Integration/
       Api/                   (ApiTests.csproj)
@@ -44,7 +44,7 @@ PropertyManagement/
     Unit/
       Application/           (ApplicationTests.csproj)
       Domain/                (DomainTests.csproj)
-  frontend/            (added in M1)
+  Frontend/                  (added in M1)
   docker-compose.yml
   .env.example
   global.json
@@ -52,7 +52,7 @@ PropertyManagement/
   Directory.Build.props
 ```
 
-Folder and project file names are short. Every project sets `AssemblyName` and `RootNamespace` explicitly, so assemblies and namespaces keep the full `PropertyManagement.<Layer>` names (for example `PropertyManagement.Domain.UnitTests`). Tests are grouped by kind (unit or integration), and each test project is named `<Layer>Tests.csproj` so that no two projects in the solution share a name. `.editorconfig` and `.gitattributes` are at the repository root.
+Folder and project file names are short. Every project sets `AssemblyName` and `RootNamespace` explicitly, and namespaces follow the folder path: `PropertyManagement.Backend.<Layer>` for source projects, `PropertyManagement.Tests.Unit.<Layer>`, `PropertyManagement.Tests.Integration.<Layer>`, and `PropertyManagement.Tests.Architecture` for tests. Tests are grouped by kind (unit or integration), and each test project is named `<Layer>Tests.csproj` so that no two projects in the solution share a name. `.editorconfig` and `.gitattributes` are at the repository root.
 
 ---
 
