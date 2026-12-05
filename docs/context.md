@@ -7,7 +7,7 @@ Condensed input for future sessions. It replaces the earlier per-session summari
 ## 1. Working agreement
 
 - The main goal is **learning**. Claude is a **guide**: it explains concepts and reasoning, gives hints and small examples, and reviews attempts. **Mauricio writes the code.**
-- Claude changes files directly **only when explicitly asked**. That usually means repetitive or mechanical work: docs, ADRs, renames, project files, commits and pushes, summaries. When asked to "review", Claude reviews and does not edit code.
+- Claude changes files directly **only when explicitly asked**, and commits only when asked (a deletion request is not a commit request). That usually means repetitive or mechanical work: docs, ADRs, renames, project files, commits and pushes, summaries. When asked to "review", Claude reviews and does not edit code.
 - **Workflow:** write a piece, ask for a review, fix, and repeat until the build, `dotnet format --verify-no-changes`, and `dotnet test` are all clean. Then commit, with Claude doing it when asked.
 - **Reviews should:**
   - name the file and line;
@@ -181,13 +181,18 @@ PropertyManagement/
 | `1d09543`, `92e3f04` | First folder shortening; tenant status dropped |
 | `b5cff59`, `0e577bd` | `Tenant` and its tests; Employee emergency contact required |
 | `18dde8f` | `Backend`/`Tests` case renames; namespaces follow folder paths; `PhoneNumber` rename |
-| `a6f8ffa` | `Admin` and its tests (HEAD) |
+| `a6f8ffa` | `Admin` and its tests |
+| `fab391f`, `1d7a377` | `docs/context.md` added; session summaries and the outdated `.mmd` ER diagrams deleted (HEAD) |
 
 ## 10. Next steps and open items
 
-**Next: `Employee`** (abstract), then `Manager` and `Technician`, with tests for each. Open questions to settle first:
-1. How to represent the employment status (Active, PendingTermination, Terminated).
-2. Which methods change it (start termination, cancel termination, finalise termination, rehire), what each needs as input (for example the termination date and hire date), and which source statuses each allows. A call from the wrong status throws `InvalidOperationException`.
+**Next: `Employee`** (abstract), then `Manager` and `Technician`, with tests for each.
+
+State at the end of session 5 (2026-12-05):
+- **Uncommitted work in progress:** `Backend/Domain/Users/Employees/Employee.cs`, an empty `public abstract class Employee : User`. Its namespace line says `...Domain.Users.Tenants`, which doesn't match the folder; by the naming rule it should be `PropertyManagement.Backend.Domain.Users.Employees`. A sub-folder per type group (`Users/Employees/`) is new: if it's kept, decide whether `Tenant` and `Admin` also move into sub-folders, so the structure stays consistent.
+- **Employment status decided: an enum** (`EmploymentStatus`, own file next to `Employee`). Member names still open: Mauricio proposed `Active, Pending, Terminated`. Claude recommended `PendingTermination` instead of `Pending`, because `Pending` is ambiguous and Design.md 5.6 and the rules above use `PendingTermination`. If `Pending` is kept, update Design.md 5.6 to match.
+- Enum guidance given: the default value is the member equal to 0, so the constructor should set the status explicitly; consider explicit values (`Active = 0, ...`) so reordering can't change them; store it as a string in the database (`HasConversion<string>()`) when writing the mappings.
+- **The transition methods** (start termination, cancel termination, finalise termination, rehire) will be worked out while implementing. Check them against the Design.md 5.6 state diagram: for each one, which source statuses are allowed, what it changes (status, dates, `IsActive`), and what input it needs. A call from the wrong status throws `InvalidOperationException`. Each transition needs at least one test from an allowed status and one from a wrong status.
 
 Also part of Employee: hire date, termination date, a required `EmergencyContact` (validated, not nullable), `notes` with an intent method, and whether `Rehire` and finalising termination call `Activate()`/`Deactivate()`.
 
