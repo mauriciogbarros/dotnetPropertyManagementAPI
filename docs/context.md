@@ -22,11 +22,10 @@ Condensed input for future sessions. It replaces the earlier per-session summari
 - A portfolio **Property Management API** for one residential building: units, tenants, leases, move-outs, rent charges and payments, and maintenance tickets with a full event timeline.
 - **Stack:** .NET 10 (SDK pinned to `10.0.402`), ASP.NET Core, EF Core with PostgreSQL 18.7, and a minimal Blazor WebAssembly frontend. xUnit for tests, NetArchTest for architecture tests, Testcontainers planned.
 - **Key docs:**
-  - `docs/Design.md`: entities, ER diagrams, workflows, permission matrix, business rules, the **decision log (section 8)**, and future improvements (section 9);
+  - `docs/Design.md`: entities, ER diagrams (the only source for them), workflows, permission matrix, business rules, the **decision log (section 8)**, and future improvements (section 9);
   - `docs/Plan.md`: milestones and layout;
   - `docs/adr/`: ADRs;
   - `docs/context.md`: this file;
-  - `docs/erd-part*.mmd`: standalone Mermaid ER diagrams (out of date, see section 10).
 - **Milestones:**
   - M0 foundations (done);
   - **M1 identity and accounts (weeks 2–4, in progress)**;
@@ -43,7 +42,7 @@ Condensed input for future sessions. It replaces the earlier per-session summari
 .editorconfig               (repo root, root = true)
 .github/workflows/ci.yml
 .vscode/settings.json       (files.insertFinalNewline)
-docs/  Design.md, Plan.md, context.md, erd-part{1,2,3}-*.mmd,
+docs/  Design.md, Plan.md, context.md,
        adr/0001-clean-architecture-with-enforced-layers.md,
        adr/0002-user-credentials-in-domain.md
 README.md
@@ -200,7 +199,6 @@ Also part of Employee: hire date, termination date, a required `EmergencyContact
 - Optional: add "employment period history" to Future improvements (the trade-off of the rehire decision).
 - Optional: a DataAnnotations architecture rule; `concurrency` and `cancel-in-progress` in CI; checking newer action versions (checkout v7, setup-dotnet v6).
 - The README still describes the old feature set and needs rewriting eventually.
-- `docs/erd-part*.mmd` are out of date compared with Design.md section 4 (for example `tenant.status` is still there and `employee.notes` is missing). Either regenerate them from Design.md or delete them, so that Design.md is the only source.
 - **Planned ADRs:** 0003 table-per-type for the `User` hierarchy, written with the EF Core mappings (end of Week 2); 0004 how errors travel from the domain to HTTP (exceptions vs a Result type, mapping to Problem Details), written with the first use case and endpoint (Week 3).
 - Other candidate ADRs:
   - PostgreSQL-specific features (exclusion constraints, `citext`);
