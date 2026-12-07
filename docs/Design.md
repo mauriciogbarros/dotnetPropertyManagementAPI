@@ -95,7 +95,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 | **Tenant** | Views own payment history. Requests move-out. Opens maintenance tickets for their own unit and comments on tickets they opened. Views the maintenance history of their unit for the period of their lease. Confirms completed work by setting a ticket to Resolved. Manages the occupants (family members) on their lease. Edits their own profile. |
 | **Technician** | Has a list of skills. Works on tickets assigned to them: starts work, reports work done, comments. Views the maintenance history of the whole property. Logs time for the work done on their assigned tickets. Sees their own wage history. May request a category review on an assigned Open ticket. |
 | **Manager** | Tracks financial data for the whole property. Creates tenant, technician, and manager accounts. Views all information about the property and each unit. Manages leases, occupants, and move-out requests. Adjusts unit rates and wages. Manages the skill list and appliances. Opens and assigns tickets, changes categories, and is the only role that can close a ticket. |
-| **Admin** | Programmer-type account that maintains the building's structure: creates units, edits core unit data, and decommissions units. Creates, views, edits, and deactivates manager accounts (account data only, never wages). Changes any account's email. The first admin is how a new installation gets its first manager. Has no access to tickets, leases, payments, or wages. They are not part of the building's payroll. |
+| **Admin** | Programmer-type account that maintains the building's structure: creates units, edits core unit data, and decommissions units. Creates, views, edits, and deactivates manager accounts (account data only; the one wage action is setting a new manager's initial wage). Changes any account's email. The first admin is how a new installation gets its first manager. Has no access to tickets, leases, payments, or wages. They are not part of the building's payroll. |
 | **Occupant** | Not an actor. A household member listed on a lease (for example, a family member). Has no login. |
 
 ---
@@ -106,14 +106,14 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 
 | Entity | Role in the system | Key points |
 |---|---|---|
-| **User** | The base record for every person with an account. | First name, last name, date of birth, phone number, email, active flag, created and updated timestamps. Email is the login identifier and is unique (case-insensitive).  Subtypes are Tenant, Employee, and Admin. |
+| **User** | The base record for every person with an account. | First name, last name, date of birth, phone number, email, active flag, created and updated timestamps. Email is the login identifier and is unique (case-insensitive). Every user is at least 18 when the account is created. An inactive user's data cannot be changed. Subtypes are Tenant, Employee, and Admin. |
 | **UserCredential** | Holds the secrets and login state of a user. | Password hash, failed-attempt count, lockout end, last login. Kept apart from `User` so the domain model has no authentication concerns. Owns the lockout policy (see [ADR 0002](adr/0002-user-credentials-in-domain.md)). |
 | **Tenant** | A person who rents a private unit. | Optional emergency contact (name and phone, set together). No status of its own: whether the account can log in comes from the user's active flag, and whether they currently rent comes from their lease. Which unit they occupy comes from their lease, never from a column on the tenant. |
-| **Employee** (abstract) | A staff member. | Hire date, termination date, employment status, required emergency contact (name and phone), notes. Notes are free text, editable by managers only (for example, to record a previous employment period on rehire). Subtypes are Manager and Technician. |
+| **Employee** (abstract) | A staff member. | Hire date (today or later), the manager who hired them (empty when the admin created the account), termination date, employment status, required emergency contact (name and phone). Owns its wage history. Notes about an employee are an append-only journal (author, time, text) that only managers can add to, for example to record a previous employment period on rehire. Subtypes are Manager and Technician. |
 | **Manager** | An employee with operational authority over the building. | No extra data. The role determines what they can see and do (section 6). |
 | **Technician** | An employee who performs maintenance work. | Skills, assigned tickets, time entries. |
-| **Admin** | A user type for structural and system administration. | No extra data. Can view and edit manager accounts. Has no access to tickets, leases, payments, or wages (a boundary that may be revisited later). |
-| **WageHistory** | The hourly wage of an employee over time. | Wage, effective-from and effective-to dates, and who changed it. Append-only, so past labor costs stay correct. |
+| **Admin** | A user type for structural and system administration. | No extra data. Can view and edit manager accounts. Has no access to tickets, leases, payments, or wages (a boundary that may be revisited later). The one exception: an admin sets the initial wage when creating a manager account. |
+| **WageHistory** | The hourly wage of an employee over time. | A value object (`Wage`) owned by Employee, with no id of its own: its key is the employee and the effective-from date. Wage, effective-from and effective-to dates (effective-to is empty for the current wage), and who changed it. Append-only: adding a wage closes the previous one, and periods never overlap, so past labor costs stay correct. See [ADR 0003](adr/0003-owned-value-object-histories.md). |
 | **Skill** | A capability a technician can have, and also the list of ticket categories. | One shared list (for example Plumbing, Electrical, HVAC, General maintenance). Managed by managers. |
 | **TechnicianSkill** | Links technicians to skills. | Optional certification expiry date. |
 
@@ -122,7 +122,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 | Entity | Role in the system | Key points |
 |---|---|---|
 | **Unit** | Any space in the building. | Type (Private, Public, Office), unique name (for example 101 or "Laundry room"), floor, area in m², bedrooms, bathrooms, balcony and kitchen flags, status (for example available, occupied, under maintenance, decommissioned). Bedrooms, bathrooms, balcony, and kitchen are only filled for spaces where they apply. Units are never deleted, only decommissioned. |
-| **UnitRateHistory** | The listed monthly rent of a private unit over time. | Rate, effective date, who set it. The current listed rate is the latest entry. It applies to future leases only. Public and office units have no rate. |
+| **UnitRateHistory** | The listed monthly rent of a private unit over time. | A value object (`Rate`) owned by Unit, with no id of its own: its key is the unit and the effective-from date. Rate, effective-from and effective-to dates (effective-to is empty for the current rate), and who set it. Adding a rate closes the previous one, and periods never overlap. The current listed rate is the one whose period contains today. It applies to future leases only. Public and office units have no rate. See [ADR 0003](adr/0003-owned-value-object-histories.md). |
 | **Appliance** | A piece of equipment installed in a unit. | Type, brand, model, serial number, install date, free-form specifications (JSONB), status. A ticket can refer to one. |
 
 ### 3.3 Leasing and money
@@ -158,10 +158,11 @@ erDiagram
   USER ||--o| TENANT : "may be"
   USER ||--o| EMPLOYEE : "may be"
   USER ||--o| ADMIN : "may be"
+  MANAGER |o--o{ EMPLOYEE : hires
   EMPLOYEE ||--o| MANAGER : "may be"
   EMPLOYEE ||--o| TECHNICIAN : "may be"
   EMPLOYEE ||--o{ WAGE_HISTORY : "paid under"
-  MANAGER ||--o{ WAGE_HISTORY : "records"
+  MANAGER |o--o{ WAGE_HISTORY : "records"
   TECHNICIAN ||--o{ TECHNICIAN_SKILL : has
   SKILL ||--o{ TECHNICIAN_SKILL : "listed in"
 
@@ -191,11 +192,11 @@ erDiagram
   EMPLOYEE {
     uuid user_id PK, FK
     date hire_date
+    uuid hired_by FK "empty when created by the admin"
     date termination_date
     string employment_status
     string emergency_contact_name "required"
     string emergency_contact_phone "required"
-    string notes
   }
   MANAGER {
     uuid employee_id PK, FK
@@ -207,12 +208,11 @@ erDiagram
     uuid user_id PK, FK
   }
   WAGE_HISTORY {
-    uuid id PK
-    uuid employee_id FK
+    uuid employee_id PK, FK
+    date effective_from PK
+    date effective_to "empty for the current wage"
     decimal hourly_wage
-    date effective_from
-    date effective_to
-    uuid changed_by FK
+    uuid changed_by FK "empty when set by the admin"
   }
   SKILL {
     uuid id PK
@@ -256,10 +256,10 @@ erDiagram
     timestamptz decommissioned_at
   }
   UNIT_RATE_HISTORY {
-    uuid id PK
-    uuid unit_id FK
+    uuid unit_id PK, FK
+    date effective_from PK
+    date effective_to "empty for the current rate"
     decimal monthly_rate
-    date effective_from
     uuid changed_by FK
   }
   APPLIANCE {
@@ -416,7 +416,7 @@ erDiagram
   - Partial unique index so a lease has at most one pending move-out request.
   - Partial unique index on `(tenant_id) WHERE status = 'Active'` on `lease`, so a tenant can have at most one active lease at a time.
   - Check constraints so Private units have a rate history and other unit types do not, and so fields like bedrooms are only set where they apply.
-  - No overlapping effective-date ranges per employee in `wage_history`.
+  - No overlapping effective-date ranges per employee in `wage_history`, and per unit in `unit_rate_history`.
   - Case-insensitive unique email (`citext` or a unique index on the lowercased value).
   - Check constraint on `tenant` so the emergency contact name and phone are either both set or both null.
 - **Concurrency token** on `maintenance_ticket` using PostgreSQL's `xmin` system column, which is why it is not drawn.
@@ -585,6 +585,7 @@ stateDiagram-v2
 
 - Any account can be deactivated by a manager. Manager accounts can also be deactivated by an admin.
 - A deactivated account cannot log in.
+- A deactivated account cannot be updated: its personal data is frozen, which keeps archived records safe. To change it, the account must first be reactivated (for a tenant, through a new lease; for an employee, through rehire).
 - **Tenant reactivation** requires a new active lease. The manager creates the lease, which reactivates the tenant account.
 - **Employee reactivation** happens only through rehire (section 5.6). The same account is reused: there is no separate onboarding workflow and no new user record.
 - Former tenants retain read-only access to their own payment and ticket history after deactivation.
@@ -593,7 +594,7 @@ stateDiagram-v2
 
 #### Onboarding
 
-1. A manager (or admin, for manager accounts) creates the employee account with personal details, hire date, and initial wage.
+1. A manager (or admin, for manager accounts) creates the employee account with personal details, hire date, and initial wage. The hire date is today or later, in the building's time zone. The hiring manager is recorded. When the admin creates a manager account (the first manager at installation, or a recovery when no manager is left), no hiring manager is recorded. Setting that manager's initial wage is the only wage action an admin can take, and it is recorded with no `changed_by`.
 2. For a **technician**, the manager assigns the relevant skills. At least one skill is required before the technician can be assigned to a ticket.
 3. The account is Active and the employee can log in.
 
@@ -602,27 +603,28 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> Active : onboarded
-  Active --> PendingTermination : termination initiated, open tickets exist
+  Active --> PendingTermination : termination initiated
   PendingTermination --> Active : termination cancelled
-  PendingTermination --> Terminated : all open tickets reassigned
-  Active --> Terminated : termination initiated, no open tickets
+  PendingTermination --> Terminated : termination finalised (technician: no open assigned tickets)
   Terminated --> Active : rehired
   Terminated --> [*]
 ```
 
 #### Termination workflow rules
 
-- A manager initiates termination by setting the employee's `employment_status` to Terminated and recording a `termination_date`.
-- If the technician has **open assigned tickets**, the system blocks termination and requires the manager to reassign every open ticket before proceeding. The manager handling the termination becomes the new `created_by` on those tickets.
-- Once all open tickets are reassigned, termination is finalised: `employment_status` is set to Terminated, `is_active` is set to false, and the account cannot log in.
+- The same workflow applies to managers and technicians. Every termination goes through PendingTermination.
+- A manager initiates termination by recording a `termination_date`. The employee's `employment_status` becomes PendingTermination.
+- While PendingTermination, the manager can cancel the termination: `employment_status` returns to Active and `termination_date` is cleared.
+- A **technician's** termination can only be finalised when they have **no open assigned tickets**. The manager must reassign every open ticket first, and becomes the new `created_by` on those tickets. The Application layer counts the open tickets and passes the count to the domain, which enforces the rule. Managers have no assigned tickets, so this check does not apply to them.
+- When termination is finalised, `employment_status` is set to Terminated, `is_active` is set to false, and the account cannot log in.
 - A terminated employee's time entries, wage history, and ticket history remain visible to managers.
 
 #### Rehire
 
 - A terminated employee who returns is **rehired on the same account**. No new user record is created, which also keeps the email unique.
-- Rehire sets `employment_status` back to Active, records the new `hire_date`, clears `termination_date`, and sets `is_active` to true.
-- The previous hire and termination dates are overwritten. The manager records the previous employment period in the employee's `notes`.
-- Only managers can edit `notes`.
+- Rehire sets `employment_status` back to Active, records the new `hire_date` (today or later) and who rehired them, clears `termination_date`, and sets `is_active` to true.
+- The previous hire and termination dates are overwritten. The manager records the previous employment period by adding a note about the employee.
+- Only managers can add notes about an employee. Notes are never edited or deleted. A mistake is corrected with a new note.
 
 ---
 
@@ -650,7 +652,8 @@ Changing your own email requires the current password, a unique address, and con
 |---|---|---|---|---|
 | View wage history | — | Own | Yes | — |
 | Adjust any wage, including own | — | — | Yes | — |
-| Rehire a terminated employee, edit employee notes | — | — | Yes | — |
+| Set the initial wage when creating a manager account | — | — | Yes | Yes |
+| Rehire a terminated employee, add employee notes | — | — | Yes | — |
 | Manage the skill list and technician skills | — | View own | Yes | — |
 | Log time entries (ticket not Closed) | — | Assigned | Yes | — |
 
@@ -724,8 +727,12 @@ Former tenants keep **read-only** access to their own payment and ticket history
 | A lease has at most one pending move-out request. Approval ends the lease. | Domain and partial unique index |
 | A tenant can have at most one active lease at a time. | Database (partial unique index on `lease(tenant_id) WHERE status = 'Active'`) and domain (pre-check in application service before creating a lease) |
 | Rent charges are unique per lease, period, and type. | Database |
-| Wage and rate histories are append-only and never overlap. | Domain and database |
+| Wage and rate histories are append-only and never overlap. Adding a new entry closes the previous one. | Domain (`Employee`, `Unit`) and database |
+| An employee's hire date, at hire and at rehire, is today or later, in the building's time zone. | Domain (`Employee`) |
+| Termination follows section 5.6: Active → PendingTermination → Terminated, cancellable while pending. A technician's termination is finalised only with no open assigned tickets. | Domain (`Employee`, `Technician`; the open-ticket count is supplied by the Application layer) |
 | Email is unique, case-insensitive. | Database |
+| A user is at least 18 years old when the account is created, and a date-of-birth change keeps that true. "Today" is taken in the building's time zone. | Domain (`User`) |
+| An inactive user's personal data cannot be updated. | Domain (`User`) |
 | Only the transitions in section 5.1 are possible. Every status change needs a comment. | `MaintenanceTicket` entity |
 | A Closed ticket rejects every mutation (status, category, assignment, comments, time entries) from every role. | `MaintenanceTicket` entity |
 | Category changes only while Open, only by a manager, and they clear the assignment. | `MaintenanceTicket` entity |
@@ -748,7 +755,8 @@ Former tenants keep **read-only** access to their own payment and ticket history
 
 ### Structure and modeling
 
-- Every kind of history (tickets, tenancies, payments, rates, wages, events) is its own entity pointing at its owner, never a list inside another entity.
+- Every kind of history (tickets, tenancies, payments, events) is its own entity pointing at its owner, never a list inside another entity.
+  - **Exception: wage and rate histories** are value objects owned by `Employee` and `Unit` ([ADR 0003](adr/0003-owned-value-object-histories.md)). They are small, nothing refers to a single entry, and their no-overlap rule can only be checked by something that sees the whole history. This rule and its exception will be reviewed as the model evolves.
 - A **Lease** entity replaces the idea of a tenant "stack" on a unit. Vacancy is the absence of an active lease.
 - The property is **not** a tenant of public units. Public and office units simply have no leases.
 - Single building for now. Multiple properties are a later improvement.
@@ -765,6 +773,8 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - **Email is the only login identifier.** There is no username. Emails are unique (case-insensitive).
 - Tenant, Employee, and Admin are subclasses of User. Manager and Technician are subclasses of Employee.
 - Admin is a user type with no data of its own.
+- **Every user is at least 18 when the account is created.** This applies to all user types. It also guarantees the lease rule "tenant at least 18 at lease start", because a lease starts today or later.
+- **An inactive user cannot be updated.** Freezing the data of deactivated accounts makes archived records safer. Reactivation (a new lease for a tenant, rehire for an employee) comes first.
 - **Tenant has no status column.** `is_active` on `user` already says whether the account can log in, and the lease says whether the tenant currently rents. A separate status would duplicate both and could contradict them.
 - **A tenant's emergency contact is optional.** It is an `EmergencyContact` value object (name and phone), so when present both parts are valid. When absent, both columns are null.
 - **An employee's emergency contact is required.** An employer is expected to have someone to call if a staff member is hurt or falls ill at work. A tenant is a customer, so for them it stays optional. Both use the same `EmergencyContact` value object; only whether it may be missing differs (`EmergencyContact` on Employee, `EmergencyContact?` on Tenant).
@@ -775,7 +785,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - Managers can edit any user's name, phone, and date of birth. Admins can edit the same fields for manager accounts only. Auditing of profile edits is a future improvement.
 - Managers and admins can change any account's email, audited.
 - Admins can create, view, edit, and deactivate manager accounts, and change any account's email. Managers can deactivate any account. The system starts with at least one admin account, from which the first manager is created.
-- Admins have no access to tickets, leases, payments, or wages. This may change in the future if it becomes necessary.
+- Admins have no access to tickets, leases, payments, or wages. This may change in the future if it becomes necessary. The one exception: an admin sets the initial wage when creating a manager account, because onboarding requires one. In practice the admin creates only the first manager at installation, or a new one as a recovery if no manager is left. Admins still cannot view wage history or change a wage afterwards.
 - Technicians see their own wage history and only limited tenant information (name and unit) on assigned tickets.
 - Admins can view units and appliances. Managers and admins can both edit core unit data and decommission units. Only admins create units.
 - Managers add, edit, and retire appliances and manage the skill list.
@@ -798,9 +808,13 @@ Former tenants keep **read-only** access to their own payment and ticket history
 ### Employee lifecycle
 
 - Rehire reuses the existing account: employment status returns to Active, the new hire date is recorded, the termination date is cleared, and the account is activated. There is no separate onboarding workflow on rehire. Reusing the account keeps the email unique and the person's history in one place.
-- The previous employment period is overwritten on rehire. Managers record it in a free-text `notes` field on Employee, which only managers can edit.
+- The previous employment period is overwritten on rehire. Managers record it by adding a note about the employee. Notes are an append-only journal (author, time, text) that only managers can add to.
+- The hire date, at hire and at rehire, is today or later. Staff already employed when the system is installed get the installation date as their hire date.
+- Employee records the manager who hired them (`hired_by`). It is empty only when the admin created the account: the first manager at installation, or a manager created as a recovery when no manager is left. The system has a single admin, so an empty value is unambiguous. Rehire overwrites it, like the hire date.
+- For the same reason, `changed_by` on a wage is empty only for the initial wage the admin sets on a manager account it creates.
 - A terminated employee's time entries, wage history, and ticket history remain visible to managers.
-- A technician cannot be terminated while they have open assigned tickets. The manager handling the termination must reassign all open tickets first, becoming the new `created_by` on each.
+- Every termination, of a manager or a technician, goes through PendingTermination and can be cancelled while pending. One state machine for all employees keeps the domain simple.
+- A technician's termination cannot be finalised while they have open assigned tickets. The manager handling the termination must reassign all open tickets first, becoming the new `created_by` on each. A `Technician` does not hold its tickets (they are a separate aggregate), so the Application layer counts them and passes the count to the domain method, which enforces the rule.
 - Tenant reactivation requires a new active lease. Employee reactivation happens only through rehire.
 
 ### Maintenance
@@ -838,7 +852,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - **Identifiers:** entities get a `Guid` version 7 id, generated in the domain when the object is created (`Entity` base class), not by the database. The object has its identity before it is saved, and v7 ids are time-ordered, which keeps indexes compact.
 - **Audit timestamps:** `CreatedAt` and `UpdatedAt` are set by a `SaveChanges` interceptor in Infrastructure, never by domain code. They are not business data.
 - **Domain modelling:** properties have private setters. State changes go through methods named after the business action (`UpdatePersonalInfo`, `Deactivate`, `RecordFailedLogin`). Validation lives in the domain and throws `ArgumentException` for invalid input. EF Core loads entities through backing fields or a non-public constructor, so validation runs only for new input.
-- **Time:** domain code never reads the system clock. Time-dependent methods take a `DateTimeOffset now` parameter, and the Application layer supplies it from `TimeProvider`. Dates without a time (birth, hire) use `DateOnly`. Timestamps use `DateTimeOffset` in UTC.
+- **Time:** domain code never reads the system clock. Time-dependent methods take a `DateTimeOffset now` parameter, and the Application layer supplies it from `TimeProvider`. Dates without a time (birth, hire) use `DateOnly`. Timestamps use `DateTimeOffset` in UTC. Date rules that need "today" take a `DateOnly today` parameter. The Application layer works it out once per request by converting `TimeProvider`'s current time to the **building's time zone** (a configuration setting), because "today" for a date is a business question, not the server's.
 - **Email validation:** the domain trims the address and applies a simple sanity pattern (`something@something.something`). Full validation is the confirmation link. FluentValidation repeats the format check at the API edge to return a clean 400.
 
 ### Bootstrapping
