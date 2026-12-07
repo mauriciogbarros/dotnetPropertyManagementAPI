@@ -6,24 +6,26 @@ public class AdminTests
 {
   private const string _validFirstName = "Ada";
   private const string _validLastName = "Lovelace";
-  private static readonly DateOnly _validDateOfBirth = new(1815, 12, 10);
   private const string _validPhoneNumber = "+1 555 0100";
   private const string _validEmail = "ada@example.com";
+  private static readonly DateOnly _validDateOfBirth = new(1815, 12, 10);
+  private static readonly DateOnly _today = new(2026, 12, 7);
 
   private static Admin CreateAdmin
   (
     string firstName = _validFirstName,
     string lastName = _validLastName,
-    DateOnly? dateOfBirth = null,
     string phoneNumber = _validPhoneNumber,
-    string email = _validEmail
+    string email = _validEmail,
+    DateOnly? dateOfBirth = null
   ) => new
   (
     firstName,
     lastName,
-    dateOfBirth ?? _validDateOfBirth,
     phoneNumber,
-    email
+    email,
+    dateOfBirth ?? _validDateOfBirth,
+    _today
   );
 
   [Fact]

@@ -8,25 +8,24 @@ public class UserTests
   private const string _validLastName = "Lovelace";
   private const string _validPhoneNumber = "+1 555 0100";
   private const string _validEmail = "ada@example.com";
-
-  private static readonly DateOnly _today = DateOnly
-    .FromDateTime(DateTime.UtcNow);
+  private static readonly DateOnly _today = new(2026, 12, 7);
   private static readonly DateOnly _validDateOfBirth = new(1990, 5, 17);
 
   private static User CreateUser
   (
     string firstName = _validFirstName,
     string lastName = _validLastName,
-    DateOnly? dateOfBirth = null,
     string phoneNumber = _validPhoneNumber,
-    string email = _validEmail
+    string email = _validEmail,
+    DateOnly? dateOfBirth = null
   ) => new TestUser
   (
     firstName,
     lastName,
-    dateOfBirth ?? _validDateOfBirth,
     phoneNumber,
-    email
+    email,
+    dateOfBirth ?? _validDateOfBirth,
+    _today
   );
 
   [Fact]
@@ -36,9 +35,9 @@ public class UserTests
 
     Assert.Equal(_validFirstName, user.FirstName);
     Assert.Equal(_validLastName, user.LastName);
-    Assert.Equal(_validDateOfBirth, user.DateOfBirth);
     Assert.Equal(_validPhoneNumber, user.PhoneNumber);
     Assert.Equal(_validEmail, user.Email);
+    Assert.Equal(_validDateOfBirth, user.DateOfBirth);
   }
 
   [Fact]
@@ -53,62 +52,55 @@ public class UserTests
   [InlineData(null)]
   [InlineData("")]
   [InlineData("   ")]
-  public void Constructor_WithBlankFirstName_Throws
-  (
-    string? firstName
-  ) => Assert.ThrowsAny<ArgumentException>
-  (
-    () => CreateUser(firstName: firstName!)
-  );
-
-  [Theory]
-  [InlineData(null)]
-  [InlineData("")]
-  [InlineData("   ")]
-  public void Constructor_WithBlankLastName_Throws
-  (
-    string? lastName
-  ) => Assert.ThrowsAny<ArgumentException>
-  (
-    () => CreateUser(lastName: lastName!)
-  );
-
-  [Theory]
-  [InlineData(null)]
-  [InlineData("")]
-  [InlineData("   ")]
-  public void Constructor_WithBlankPhoneNumber_Throws
-  (
-    string? phoneNumber
-  ) => Assert.ThrowsAny<ArgumentException>
-  (
-    () => CreateUser(phoneNumber: phoneNumber!)
-  );
-
-  [Fact]
-  public void Constructor_WithDateOfBirthToday_Throws() =>
-    Assert.Throws<ArgumentException>(() => CreateUser(dateOfBirth: _today));
-
-  [Fact]
-  public void Constructor_WithDateOfBirthInTheFuture_Throws() =>
-    Assert.Throws<ArgumentException>
+  public void Constructor_WithBlankFirstName_Throws(string? firstName)
+    => Assert.ThrowsAny<ArgumentException>
     (
-      () => CreateUser(dateOfBirth: _today.AddDays(1))
+      () => CreateUser(firstName: firstName!)
+    );
+
+  [Theory]
+  [InlineData(null)]
+  [InlineData("")]
+  [InlineData("   ")]
+  public void Constructor_WithBlankLastName_Throws(string? lastName)
+    => Assert.ThrowsAny<ArgumentException>
+    (
+      () => CreateUser(lastName: lastName!)
+    );
+
+  [Theory]
+  [InlineData(null)]
+  [InlineData("")]
+  [InlineData("   ")]
+  public void Constructor_WithBlankPhoneNumber_Throws(string? phoneNumber)
+    => Assert.ThrowsAny<ArgumentException>
+    (
+      () => CreateUser(phoneNumber: phoneNumber!)
     );
 
   [Fact]
-  public void Constructor_WithDateOfBirthYesterday_IsAccepted()
-  {
-    DateOnly yesterday = _today.AddDays(-1);
-    User user = CreateUser(dateOfBirth: yesterday);
+  public void Constructor_WhenTurning18Tomorrow_Throws()
+    => Assert.Throws<ArgumentException>
+    (
+      () => CreateUser
+        (
+          dateOfBirth: _today.AddYears(-18).AddDays(1)
+        )
+    );
 
-    Assert.Equal(yesterday, user.DateOfBirth);
+  [Fact]
+  public void Constructor_WhenTurning18Today_IsAccepted()
+  {
+    User user = CreateUser(dateOfBirth: _today.AddYears(-18));
+
+    Assert.Equal(_today.AddYears(-18), user.DateOfBirth);
   }
 
   [Fact]
   public void Constructor_WithSurroundingWhitespaceInEmail_StoresTrimmedEmail()
   {
     User user = CreateUser(email: "  bob@example.com  ");
+
     Assert.Equal("bob@example.com", user.Email);
   }
 
@@ -130,30 +122,93 @@ public class UserTests
   {
     User user = CreateUser();
     DateOnly newDateOfBirth = new(1985, 1, 2);
-    user.UpdatePersonalInfo("Grace", "Hopper", newDateOfBirth, "+1 555 0199");
+    user.UpdatePersonalInfo
+    (
+      _today,
+      "Grace",
+      "Hopper",
+      "+1 555 0199",
+      "grace.hopper@email.com",
+      newDateOfBirth
+    );
 
     Assert.Equal("Grace", user.FirstName);
     Assert.Equal("Hopper", user.LastName);
-    Assert.Equal(newDateOfBirth, user.DateOfBirth);
     Assert.Equal("+1 555 0199", user.PhoneNumber);
+    Assert.Equal("grace.hopper@email.com", user.Email);
+    Assert.Equal(newDateOfBirth, user.DateOfBirth);
   }
 
   [Fact]
-  public void UpdateEmail_WithValidEmail_UpdatesEmail()
+  public void UpdatePersonalInfo_PartialUpdate_DoesNotChangeOtherProperties()
   {
     User user = CreateUser();
-    user.UpdateEmail("grace@example.com");
+    user.UpdatePersonalInfo
+    (
+      _today,
+      "Grace",
+      "Hopper"
+    );
 
-    Assert.Equal("grace@example.com", user.Email);
-  }
-
-  [Fact]
-  public void UpdateEmail_WithInvalidEmail_ThrowsAndKeepsPreviousEmail()
-  {
-    User user = CreateUser();
-
-    Assert.Throws<ArgumentException>(() => user.UpdateEmail("not-an-email"));
+    Assert.Equal("Grace", user.FirstName);
+    Assert.Equal("Hopper", user.LastName);
+    Assert.Equal(_validPhoneNumber, user.PhoneNumber);
     Assert.Equal(_validEmail, user.Email);
+    Assert.Equal(_validDateOfBirth, user.DateOfBirth);
+  }
+
+  [Theory]
+  [InlineData("")]
+  [InlineData("   ")]
+  public void UpdatePersonalInfo_WithBlankFirstName_Throws
+  (
+    string? firstName
+  )
+  {
+    User user = CreateUser();
+    Assert.ThrowsAny<ArgumentException>
+    (
+      () => user.UpdatePersonalInfo(_today, firstName: firstName)
+    );
+  }
+
+  [Fact]
+  public void UpdatePersonalInfo_WithInvalidEmail_ThrowsAndKeepsPreviousEmail()
+  {
+    User user = CreateUser();
+
+    Assert.Throws<ArgumentException>
+    (
+      () => user.UpdatePersonalInfo(_today, email: "not-an-email")
+    );
+    Assert.Equal(_validEmail, user.Email);
+  }
+
+  [Fact]
+  public void UpdatePersonalInfo_WhenInactive_Throws()
+  {
+    User user = CreateUser();
+    user.Deactivate();
+
+    Assert.Throws<InvalidOperationException>
+    (
+      () => user.UpdatePersonalInfo(_today, firstName: "Grace")
+    );
+    Assert.Equal(_validFirstName, user.FirstName);
+  }
+
+  [Fact]
+  public void UpdatePersonalInfo_WithAgeUnder18_Throws()
+  {
+    User user = CreateUser();
+    Assert.ThrowsAny<ArgumentException>
+    (
+      () => user.UpdatePersonalInfo
+      (
+        _today, dateOfBirth: _today.AddYears(-18).AddDays(1)
+      )
+    );
+    Assert.Equal(_validDateOfBirth, user.DateOfBirth);
   }
 
   [Fact]
@@ -188,14 +243,16 @@ file sealed class TestUser
 (
   string firstName,
   string lastName,
-  DateOnly dateOfBirth,
   string phoneNumber,
-  string email
+  string email,
+  DateOnly dateOfBirth,
+  DateOnly today
 ) : User
 (
   firstName,
   lastName,
-  dateOfBirth,
   phoneNumber,
-  email
+  email,
+  dateOfBirth,
+  today
 );

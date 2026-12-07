@@ -4,64 +4,39 @@ namespace PropertyManagement.Backend.Domain.Users;
 
 public abstract partial class User : Entity
 {
-  private string _firstName = string.Empty;
-  private string _lastName = string.Empty;
-  private DateOnly _dateOfBirth;
-  private string _phoneNumber = string.Empty;
-  private string _email = string.Empty;
-
   public string FirstName
   {
-    get => _firstName;
+    get;
     private set
     {
       ArgumentException.ThrowIfNullOrWhiteSpace(value);
-      _firstName = value;
+      field = value;
     }
-  }
+  } = string.Empty;
 
   public string LastName
   {
-    get => _lastName;
+    get;
     private set
     {
       ArgumentException.ThrowIfNullOrWhiteSpace(value);
-      _lastName = value;
+      field = value;
     }
-  }
-
-  public DateOnly DateOfBirth
-  {
-    get => _dateOfBirth;
-    private set
-    {
-      if (value >= DateOnly.FromDateTime(DateTime.UtcNow))
-      {
-        throw new ArgumentException
-        (
-          "Date of birth must be in the past.",
-          nameof(DateOfBirth)
-        );
-      }
-      _dateOfBirth = value;
-    }
-  }
+  } = string.Empty;
 
   public string PhoneNumber
   {
-    get => _phoneNumber;
+    get;
     private set
     {
       ArgumentException.ThrowIfNullOrWhiteSpace(value);
-      _phoneNumber = value;
+      field = value;
     }
-  }
-
-  public bool IsActive { get; private set; } = true;
+  } = string.Empty;
 
   public string Email
   {
-    get => _email;
+    get;
     private set
     {
       ArgumentException.ThrowIfNullOrWhiteSpace(value);
@@ -74,13 +49,17 @@ public abstract partial class User : Entity
           nameof(Email)
         );
       }
-      _email = email;
+      field = email;
     }
-  }
+  } = string.Empty;
+
+  public DateOnly DateOfBirth { get; private set; }
 
   public DateTimeOffset CreatedAt { get; private set; }
 
   public DateTimeOffset UpdatedAt { get; private set; }
+
+  public bool IsActive { get; private set; }
 
   // Used by EF Core when loading from the database
   protected User() { }
@@ -89,40 +68,58 @@ public abstract partial class User : Entity
   (
     string firstName,
     string lastName,
-    DateOnly dateOfBirth,
     string phoneNumber,
-    string email
+    string email,
+    DateOnly dateOfBirth,
+    DateOnly today
   )
   {
-    UpdatePersonalInfo
-    (
-      firstName,
-      lastName,
-      dateOfBirth,
-      phoneNumber
-    );
-    UpdateEmail(email);
+    CheckDateOfBirth(dateOfBirth, today);
+    DateOfBirth = dateOfBirth;
+    FirstName = firstName;
+    LastName = lastName;
+    PhoneNumber = phoneNumber;
+    Email = email;
+    IsActive = true;
   }
 
   public void UpdatePersonalInfo
   (
-    string firstName,
-    string lastName,
-    DateOnly dateOfBirth,
-    string phoneNumber
+    DateOnly today,
+    string? firstName = null,
+    string? lastName = null,
+    string? phoneNumber = null,
+    string? email = null,
+    DateOnly? dateOfBirth = null
   )
   {
-    FirstName = firstName;
-    LastName = lastName;
-    DateOfBirth = dateOfBirth;
-    PhoneNumber = phoneNumber;
+    if (!IsActive) throw new InvalidOperationException
+    (
+      "Cannot update an inactive user."
+    );
+    if (dateOfBirth is not null)
+    {
+      CheckDateOfBirth(dateOfBirth.Value, today);
+      DateOfBirth = dateOfBirth.Value;
+    }
+    if (firstName is not null) FirstName = firstName;
+    if (lastName is not null) LastName = lastName;
+    if (phoneNumber is not null) PhoneNumber = phoneNumber;
+    if (email is not null) Email = email;
   }
-
-  public void UpdateEmail(string email) => Email = email;
 
   public void Activate() => IsActive = true;
 
   public void Deactivate() => IsActive = false;
+
+  private static void CheckDateOfBirth(DateOnly dateOfBirth, DateOnly today)
+  {
+    if (dateOfBirth > today.AddYears(-18)) throw new ArgumentException
+    (
+      "User must be at least 18 years old.",
+      nameof(dateOfBirth)
+    );
+  }
 
   [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
   private static partial Regex EmailPattern();

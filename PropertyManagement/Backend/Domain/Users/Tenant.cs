@@ -11,11 +11,12 @@ public sealed class Tenant : User
   (
     string firstName,
     string lastName,
-    DateOnly dateOfBirth,
     string phoneNumber,
     string email,
+    DateOnly dateOfBirth,
+    DateOnly today,
     EmergencyContact? emergencyContact = null
-  ) : base(firstName, lastName, dateOfBirth, phoneNumber, email)
+  ) : base(firstName, lastName, phoneNumber, email, dateOfBirth, today)
   {
     EmergencyContact = emergencyContact;
   }

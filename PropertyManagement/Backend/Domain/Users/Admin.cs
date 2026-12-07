@@ -9,8 +9,9 @@ public sealed class Admin : User
   (
     string firstName,
     string lastName,
-    DateOnly dateOfBirth,
     string phoneNumber,
-    string email
-  ) : base(firstName, lastName, dateOfBirth, phoneNumber, email) { }
+    string email,
+    DateOnly dateOfBirth,
+    DateOnly today
+  ) : base(firstName, lastName, phoneNumber, email, dateOfBirth, today) { }
 }
