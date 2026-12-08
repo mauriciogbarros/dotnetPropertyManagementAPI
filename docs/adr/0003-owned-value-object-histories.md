@@ -63,6 +63,10 @@ The general rule in Design.md section 8 stays for histories that grow without li
 - A wage history can't be queried on its own across employees (for example, "all wages changed this month") without going through the owner's table mapping. That is acceptable for the planned reports, which are per employee, ticket, unit, or category.
 - If a single wage or rate entry ever needs to be referenced (for example, an approval document attached to a manager's wage change, Design.md section 9), this decision should be revisited and the entry may need an identity again.
 
+### Updates
+
+- **Update (2026-12-08):** `Wage.ChangedBy` is no longer nullable. The admin's id is stored when the admin sets a new manager's initial wage, instead of leaving `changed_by` empty. `changed_by` (and `employee.hired_by`) are now foreign keys to `user` rather than `manager`. Decision points 1, 7 and 8 above read with `Guid ChangedBy` and "the user who hired the employee". The Application layer enforces that only a manager, or the admin for manager accounts, can set a wage.
+
 ### To keep doing
 
 - Use owned value objects only for histories that are small, never referenced on their own, and need a rule across all their entries.
