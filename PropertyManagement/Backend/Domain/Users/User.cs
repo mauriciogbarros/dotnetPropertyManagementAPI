@@ -125,7 +125,7 @@ public abstract partial class User : Entity
   {
     if (!IsActive) throw new InvalidOperationException
     (
-      "Invalid operation: Cannot update of an inactive user."
+      "Invalid operation: Cannot update an inactive user."
     );
   }
 }

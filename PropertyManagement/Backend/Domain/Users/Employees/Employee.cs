@@ -89,7 +89,7 @@ public abstract class Employee : User
     {
       throw new InvalidOperationException
       (
-        $"Invalid operation: status must be {requiredStatus}."
+        $"Invalid operation: Status must be {requiredStatus}."
       );
     }
   }
