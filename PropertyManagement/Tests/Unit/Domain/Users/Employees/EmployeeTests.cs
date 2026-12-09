@@ -5,42 +5,27 @@ namespace PropertyManagement.Tests.Unit.Domain.Users.Employees;
 
 public class EmployeeTests
 {
-  private const string _validFirstName = "Ada";
-  private const string _validLastName = "Lovelace";
-  private const string _validPhoneNumber = "+1 555 0100";
-  private const string _validEmail = "ada@example.com";
-  private static readonly DateOnly _validDateOfBirth = new(1990, 5, 17);
-  private static readonly DateOnly _today = new(2026, 12, 7);
-  private static readonly DateOnly _terminationDate = _today.AddDays(14);
-  private static readonly DateOnly _rehireToday = _today.AddDays(30);
-  private static readonly Guid _validHiredBy = Guid.CreateVersion7();
+  private static readonly DateOnly _rehireToday = TestData.Today.AddDays(30);
   private static readonly Guid _newHiredBy = Guid.CreateVersion7();
-  private static readonly Guid _validActorId = Guid.CreateVersion7();
   private static readonly Guid _otherActorId = Guid.CreateVersion7();
-  private const string _validEmergencyContactName = "Warren Buffet";
-  private const string _validEmergencyContactPhoneNumber = "+1 444 0002";
-  private static readonly EmergencyContact _validEmergencyContact =
-    new(_validEmergencyContactName, _validEmergencyContactPhoneNumber);
-  private static readonly EmergencyContact _otherEmergencyContact =
-    new("Charlie Munger", "+1 444 0003");
 
   private static TestEmployee CreateEmployee
   (
-    string firstName = _validFirstName,
+    string firstName = TestData.FirstName,
     Guid? hiredBy = null,
     DateOnly? hireDate = null,
     EmergencyContact? emergencyContact = null
   ) => new
   (
     firstName,
-    _validLastName,
-    _validPhoneNumber,
-    _validEmail,
-    _validDateOfBirth,
-    _today,
-    hiredBy ?? _validHiredBy,
+    TestData.LastName,
+    TestData.PhoneNumber,
+    TestData.Email,
+    TestData.DateOfBirth,
+    TestData.Today,
+    hiredBy ?? TestData.HiredBy,
     hireDate,
-    emergencyContact ?? _validEmergencyContact
+    emergencyContact ?? TestData.EmergencyContact
   );
 
   private static TestEmployee CreatePendingTerminationEmployee
@@ -51,17 +36,17 @@ public class EmployeeTests
     TestEmployee employee = CreateEmployee();
     employee.InitiateTermination
     (
-      terminationDate ?? _terminationDate,
-      _today,
-      _validActorId
+      terminationDate ?? TestData.TerminationDate,
+      TestData.Today,
+      TestData.ActorId
     );
     return employee;
   }
 
   private static TestEmployee CreateTerminatedEmployee()
   {
-    TestEmployee employee = CreatePendingTerminationEmployee(_today);
-    employee.CallFinalizeTerminationCore(_today, _validActorId);
+    TestEmployee employee = CreatePendingTerminationEmployee(TestData.Today);
+    employee.CallFinalizeTerminationCore(TestData.Today, TestData.ActorId);
     return employee;
   }
 
@@ -82,28 +67,28 @@ public class EmployeeTests
     Assert.Equal(EmploymentStatus.PendingTermination, employee.Status);
     Assert.True(employee.IsActive);
     Assert.Equal(terminationDate, employee.TerminationDate);
-    Assert.Equal(_validActorId, employee.TerminatedBy);
+    Assert.Equal(TestData.ActorId, employee.TerminatedBy);
   }
 
-  // Matches CreateTerminatedEmployee: terminated on _today by _validActorId.
+  // Matches CreateTerminatedEmployee: terminated on TestData.Today by TestData.ActorId.
   private static void AssertTerminated(Employee employee)
   {
     Assert.Equal(EmploymentStatus.Terminated, employee.Status);
     Assert.False(employee.IsActive);
-    Assert.Equal(_today, employee.TerminationDate);
-    Assert.Equal(_validActorId, employee.TerminatedBy);
+    Assert.Equal(TestData.Today, employee.TerminationDate);
+    Assert.Equal(TestData.ActorId, employee.TerminatedBy);
   }
 
   [Fact]
   public void Constructor_WithValidData_SetsAllProperties()
   {
-    DateOnly hireDate = _today.AddDays(7);
+    DateOnly hireDate = TestData.Today.AddDays(7);
     TestEmployee employee = CreateEmployee(hireDate: hireDate);
 
-    Assert.Equal(_validFirstName, employee.FirstName);
-    Assert.Equal(_validHiredBy, employee.HiredBy);
+    Assert.Equal(TestData.FirstName, employee.FirstName);
+    Assert.Equal(TestData.HiredBy, employee.HiredBy);
     Assert.Equal(hireDate, employee.HireDate);
-    Assert.Equal(_validEmergencyContact, employee.EmergencyContact);
+    Assert.Equal(TestData.EmergencyContact, employee.EmergencyContact);
     AssertActiveWithoutTermination(employee);
   }
 
@@ -112,22 +97,22 @@ public class EmployeeTests
   {
     TestEmployee employee = CreateEmployee();
 
-    Assert.Equal(_today, employee.HireDate);
+    Assert.Equal(TestData.Today, employee.HireDate);
   }
 
   [Fact]
   public void Constructor_WithHireDateToday_IsAccepted()
   {
-    TestEmployee employee = CreateEmployee(hireDate: _today);
+    TestEmployee employee = CreateEmployee(hireDate: TestData.Today);
 
-    Assert.Equal(_today, employee.HireDate);
+    Assert.Equal(TestData.Today, employee.HireDate);
   }
 
   [Fact]
   public void Constructor_WithHireDateYesterday_Throws()
     => Assert.Throws<ArgumentException>
     (
-      () => CreateEmployee(hireDate: _today.AddDays(-1))
+      () => CreateEmployee(hireDate: TestData.Today.AddDays(-1))
     );
 
   [Fact]
@@ -143,13 +128,13 @@ public class EmployeeTests
     (
       () => new TestEmployee
       (
-        _validFirstName,
-        _validLastName,
-        _validPhoneNumber,
-        _validEmail,
-        _validDateOfBirth,
-        _today,
-        _validHiredBy,
+        TestData.FirstName,
+        TestData.LastName,
+        TestData.PhoneNumber,
+        TestData.Email,
+        TestData.DateOfBirth,
+        TestData.Today,
+        TestData.HiredBy,
         null,
         null!
       )
@@ -171,9 +156,9 @@ public class EmployeeTests
   public void UpdateEmergencyContact_WithValidEmergencyContact_UpdatesCorrectly()
   {
     TestEmployee employee = CreateEmployee();
-    employee.UpdateEmergencyContact(_otherEmergencyContact);
+    employee.UpdateEmergencyContact(TestData.OtherEmergencyContact);
 
-    Assert.Equal(_otherEmergencyContact, employee.EmergencyContact);
+    Assert.Equal(TestData.OtherEmergencyContact, employee.EmergencyContact);
   }
 
   [Fact]
@@ -185,7 +170,7 @@ public class EmployeeTests
     (
       () => employee.UpdateEmergencyContact(null!)
     );
-    Assert.Equal(_validEmergencyContact, employee.EmergencyContact);
+    Assert.Equal(TestData.EmergencyContact, employee.EmergencyContact);
   }
 
   [Fact]
@@ -195,27 +180,27 @@ public class EmployeeTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => employee.UpdateEmergencyContact(_otherEmergencyContact)
+      () => employee.UpdateEmergencyContact(TestData.OtherEmergencyContact)
     );
-    Assert.Equal(_validEmergencyContact, employee.EmergencyContact);
+    Assert.Equal(TestData.EmergencyContact, employee.EmergencyContact);
   }
 
   [Fact]
   public void InitiateTermination_WithFutureDate_SetsPendingTermination()
   {
     TestEmployee employee = CreateEmployee();
-    employee.InitiateTermination(_terminationDate, _today, _validActorId);
+    employee.InitiateTermination(TestData.TerminationDate, TestData.Today, TestData.ActorId);
 
-    AssertPendingTermination(employee, _terminationDate);
+    AssertPendingTermination(employee, TestData.TerminationDate);
   }
 
   [Fact]
   public void InitiateTermination_WithToday_IsAccepted()
   {
     TestEmployee employee = CreateEmployee();
-    employee.InitiateTermination(_today, _today, _validActorId);
+    employee.InitiateTermination(TestData.Today, TestData.Today, TestData.ActorId);
 
-    Assert.Equal(_today, employee.TerminationDate);
+    Assert.Equal(TestData.Today, employee.TerminationDate);
   }
 
   [Fact]
@@ -227,9 +212,9 @@ public class EmployeeTests
     (
       () => employee.InitiateTermination
       (
-        _today.AddDays(-1),
-        _today,
-        _validActorId
+        TestData.Today.AddDays(-1),
+        TestData.Today,
+        TestData.ActorId
       )
     );
     AssertActiveWithoutTermination(employee);
@@ -238,15 +223,15 @@ public class EmployeeTests
   [Fact]
   public void InitiateTermination_WithDateBeforeHireDate_ThrowsAndKeepsState()
   {
-    TestEmployee employee = CreateEmployee(hireDate: _today.AddDays(10));
+    TestEmployee employee = CreateEmployee(hireDate: TestData.Today.AddDays(10));
 
     Assert.Throws<ArgumentException>
     (
       () => employee.InitiateTermination
       (
-        _today.AddDays(9),
-        _today,
-        _validActorId
+        TestData.Today.AddDays(9),
+        TestData.Today,
+        TestData.ActorId
       )
     );
     AssertActiveWithoutTermination(employee);
@@ -255,9 +240,9 @@ public class EmployeeTests
   [Fact]
   public void InitiateTermination_WithDateOnHireDate_IsAccepted()
   {
-    DateOnly hireDate = _today.AddDays(10);
+    DateOnly hireDate = TestData.Today.AddDays(10);
     TestEmployee employee = CreateEmployee(hireDate: hireDate);
-    employee.InitiateTermination(hireDate, _today, _validActorId);
+    employee.InitiateTermination(hireDate, TestData.Today, TestData.ActorId);
 
     Assert.Equal(hireDate, employee.TerminationDate);
   }
@@ -271,12 +256,12 @@ public class EmployeeTests
     (
       () => employee.InitiateTermination
       (
-        _today.AddDays(20),
-        _today,
+        TestData.Today.AddDays(20),
+        TestData.Today,
         _otherActorId
       )
     );
-    AssertPendingTermination(employee, _terminationDate);
+    AssertPendingTermination(employee, TestData.TerminationDate);
   }
 
   [Fact]
@@ -288,8 +273,8 @@ public class EmployeeTests
     (
       () => employee.InitiateTermination
       (
-        _terminationDate,
-        _today,
+        TestData.TerminationDate,
+        TestData.Today,
         _otherActorId
       )
     );
@@ -305,8 +290,8 @@ public class EmployeeTests
     (
       () => employee.InitiateTermination
       (
-        _terminationDate,
-        _today,
+        TestData.TerminationDate,
+        TestData.Today,
         Guid.Empty
       )
     );
@@ -322,8 +307,8 @@ public class EmployeeTests
     (
       () => employee.InitiateTermination
       (
-        _terminationDate,
-        _today,
+        TestData.TerminationDate,
+        TestData.Today,
         employee.Id
       )
     );
@@ -334,7 +319,7 @@ public class EmployeeTests
   public void CancelTermination_WhenPendingTermination_RestoresActive()
   {
     TestEmployee employee = CreatePendingTerminationEmployee();
-    employee.CancelTermination(_validActorId);
+    employee.CancelTermination(TestData.ActorId);
 
     AssertActiveWithoutTermination(employee);
   }
@@ -346,7 +331,7 @@ public class EmployeeTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => employee.CancelTermination(_validActorId)
+      () => employee.CancelTermination(TestData.ActorId)
     );
     AssertActiveWithoutTermination(employee);
   }
@@ -358,7 +343,7 @@ public class EmployeeTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => employee.CancelTermination(_validActorId)
+      () => employee.CancelTermination(TestData.ActorId)
     );
     AssertTerminated(employee);
   }
@@ -372,7 +357,7 @@ public class EmployeeTests
     (
       () => employee.CancelTermination(Guid.Empty)
     );
-    AssertPendingTermination(employee, _terminationDate);
+    AssertPendingTermination(employee, TestData.TerminationDate);
   }
 
   [Fact]
@@ -384,14 +369,14 @@ public class EmployeeTests
     (
       () => employee.CancelTermination(employee.Id)
     );
-    AssertPendingTermination(employee, _terminationDate);
+    AssertPendingTermination(employee, TestData.TerminationDate);
   }
 
   [Fact]
   public void FinalizeTermination_WhenPendingTermination_TerminatesAndDeactivates()
   {
-    TestEmployee employee = CreatePendingTerminationEmployee(_today);
-    employee.CallFinalizeTerminationCore(_today, _validActorId);
+    TestEmployee employee = CreatePendingTerminationEmployee(TestData.Today);
+    employee.CallFinalizeTerminationCore(TestData.Today, TestData.ActorId);
 
     AssertTerminated(employee);
   }
@@ -400,18 +385,18 @@ public class EmployeeTests
   public void FinalizeTermination_BeforeTerminationDate_MovesDateToToday()
   {
     TestEmployee employee = CreatePendingTerminationEmployee();
-    employee.CallFinalizeTerminationCore(_today, _validActorId);
+    employee.CallFinalizeTerminationCore(TestData.Today, TestData.ActorId);
 
-    Assert.Equal(_today, employee.TerminationDate);
+    Assert.Equal(TestData.Today, employee.TerminationDate);
   }
 
   [Fact]
   public void FinalizeTermination_AfterTerminationDate_KeepsDate()
   {
-    TestEmployee employee = CreatePendingTerminationEmployee(_today);
-    employee.CallFinalizeTerminationCore(_today.AddDays(3), _validActorId);
+    TestEmployee employee = CreatePendingTerminationEmployee(TestData.Today);
+    employee.CallFinalizeTerminationCore(TestData.Today.AddDays(3), TestData.ActorId);
 
-    Assert.Equal(_today, employee.TerminationDate);
+    Assert.Equal(TestData.Today, employee.TerminationDate);
   }
 
   [Fact]
@@ -421,7 +406,7 @@ public class EmployeeTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => employee.CallFinalizeTerminationCore(_today, _validActorId)
+      () => employee.CallFinalizeTerminationCore(TestData.Today, TestData.ActorId)
     );
     AssertActiveWithoutTermination(employee);
   }
@@ -433,7 +418,7 @@ public class EmployeeTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => employee.CallFinalizeTerminationCore(_today, _validActorId)
+      () => employee.CallFinalizeTerminationCore(TestData.Today, TestData.ActorId)
     );
     AssertTerminated(employee);
   }
@@ -445,9 +430,9 @@ public class EmployeeTests
 
     Assert.Throws<ArgumentException>
     (
-      () => employee.CallFinalizeTerminationCore(_today, Guid.Empty)
+      () => employee.CallFinalizeTerminationCore(TestData.Today, Guid.Empty)
     );
-    AssertPendingTermination(employee, _terminationDate);
+    AssertPendingTermination(employee, TestData.TerminationDate);
   }
 
   [Fact]
@@ -457,9 +442,9 @@ public class EmployeeTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => employee.CallFinalizeTerminationCore(_today, employee.Id)
+      () => employee.CallFinalizeTerminationCore(TestData.Today, employee.Id)
     );
-    AssertPendingTermination(employee, _terminationDate);
+    AssertPendingTermination(employee, TestData.TerminationDate);
   }
 
   [Fact]
@@ -496,8 +481,8 @@ public class EmployeeTests
       )
     );
     AssertTerminated(employee);
-    Assert.Equal(_today, employee.HireDate);
-    Assert.Equal(_validHiredBy, employee.HiredBy);
+    Assert.Equal(TestData.Today, employee.HireDate);
+    Assert.Equal(TestData.HiredBy, employee.HiredBy);
   }
 
   [Fact]
@@ -510,7 +495,7 @@ public class EmployeeTests
       () => employee.Rehire(_rehireToday, Guid.Empty, _rehireToday)
     );
     AssertTerminated(employee);
-    Assert.Equal(_validHiredBy, employee.HiredBy);
+    Assert.Equal(TestData.HiredBy, employee.HiredBy);
   }
 
   [Fact]
@@ -520,10 +505,10 @@ public class EmployeeTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => employee.Rehire(_today, _newHiredBy, _today)
+      () => employee.Rehire(TestData.Today, _newHiredBy, TestData.Today)
     );
     AssertActiveWithoutTermination(employee);
-    Assert.Equal(_validHiredBy, employee.HiredBy);
+    Assert.Equal(TestData.HiredBy, employee.HiredBy);
   }
 
   [Fact]
@@ -533,9 +518,9 @@ public class EmployeeTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => employee.Rehire(_today, _newHiredBy, _today)
+      () => employee.Rehire(TestData.Today, _newHiredBy, TestData.Today)
     );
-    AssertPendingTermination(employee, _terminationDate);
+    AssertPendingTermination(employee, TestData.TerminationDate);
   }
 
   private sealed class TestEmployee

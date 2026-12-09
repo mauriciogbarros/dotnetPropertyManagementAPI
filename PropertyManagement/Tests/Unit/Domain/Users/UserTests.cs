@@ -4,19 +4,12 @@ namespace PropertyManagement.Tests.Unit.Domain.Users;
 
 public class UserTests
 {
-  private const string _validFirstName = "Ada";
-  private const string _validLastName = "Lovelace";
-  private const string _validPhoneNumber = "+1 555 0100";
-  private const string _validEmail = "ada@example.com";
-  private static readonly DateOnly _today = new(2026, 12, 7);
-  private static readonly DateOnly _validDateOfBirth = new(1990, 5, 17);
-
   private static TestUser CreateUser
   (
-    string firstName = _validFirstName,
-    string lastName = _validLastName,
-    string phoneNumber = _validPhoneNumber,
-    string email = _validEmail,
+    string firstName = TestData.FirstName,
+    string lastName = TestData.LastName,
+    string phoneNumber = TestData.PhoneNumber,
+    string email = TestData.Email,
     DateOnly? dateOfBirth = null
   ) => new TestUser
   (
@@ -24,8 +17,8 @@ public class UserTests
     lastName,
     phoneNumber,
     email,
-    dateOfBirth ?? _validDateOfBirth,
-    _today
+    dateOfBirth ?? TestData.DateOfBirth,
+    TestData.Today
   );
 
   [Fact]
@@ -33,11 +26,11 @@ public class UserTests
   {
     TestUser user = CreateUser();
 
-    Assert.Equal(_validFirstName, user.FirstName);
-    Assert.Equal(_validLastName, user.LastName);
-    Assert.Equal(_validPhoneNumber, user.PhoneNumber);
-    Assert.Equal(_validEmail, user.Email);
-    Assert.Equal(_validDateOfBirth, user.DateOfBirth);
+    Assert.Equal(TestData.FirstName, user.FirstName);
+    Assert.Equal(TestData.LastName, user.LastName);
+    Assert.Equal(TestData.PhoneNumber, user.PhoneNumber);
+    Assert.Equal(TestData.Email, user.Email);
+    Assert.Equal(TestData.DateOfBirth, user.DateOfBirth);
   }
 
   [Fact]
@@ -84,16 +77,16 @@ public class UserTests
     (
       () => CreateUser
         (
-          dateOfBirth: _today.AddYears(-18).AddDays(1)
+          dateOfBirth: TestData.Today.AddYears(-18).AddDays(1)
         )
     );
 
   [Fact]
   public void Constructor_WhenTurning18Today_IsAccepted()
   {
-    TestUser user = CreateUser(dateOfBirth: _today.AddYears(-18));
+    TestUser user = CreateUser(dateOfBirth: TestData.Today.AddYears(-18));
 
-    Assert.Equal(_today.AddYears(-18), user.DateOfBirth);
+    Assert.Equal(TestData.Today.AddYears(-18), user.DateOfBirth);
   }
 
   [Fact]
@@ -124,7 +117,7 @@ public class UserTests
     DateOnly newDateOfBirth = new(1985, 1, 2);
     user.UpdatePersonalInfo
     (
-      _today,
+      TestData.Today,
       "Grace",
       "Hopper",
       "+1 555 0199",
@@ -145,16 +138,16 @@ public class UserTests
     TestUser user = CreateUser();
     user.UpdatePersonalInfo
     (
-      _today,
+      TestData.Today,
       "Grace",
       "Hopper"
     );
 
     Assert.Equal("Grace", user.FirstName);
     Assert.Equal("Hopper", user.LastName);
-    Assert.Equal(_validPhoneNumber, user.PhoneNumber);
-    Assert.Equal(_validEmail, user.Email);
-    Assert.Equal(_validDateOfBirth, user.DateOfBirth);
+    Assert.Equal(TestData.PhoneNumber, user.PhoneNumber);
+    Assert.Equal(TestData.Email, user.Email);
+    Assert.Equal(TestData.DateOfBirth, user.DateOfBirth);
   }
 
   [Theory]
@@ -168,7 +161,7 @@ public class UserTests
     TestUser user = CreateUser();
     Assert.ThrowsAny<ArgumentException>
     (
-      () => user.UpdatePersonalInfo(_today, firstName: firstName)
+      () => user.UpdatePersonalInfo(TestData.Today, firstName: firstName)
     );
   }
 
@@ -179,9 +172,9 @@ public class UserTests
 
     Assert.Throws<ArgumentException>
     (
-      () => user.UpdatePersonalInfo(_today, email: "not-an-email")
+      () => user.UpdatePersonalInfo(TestData.Today, email: "not-an-email")
     );
-    Assert.Equal(_validEmail, user.Email);
+    Assert.Equal(TestData.Email, user.Email);
   }
 
   [Fact]
@@ -192,9 +185,9 @@ public class UserTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => user.UpdatePersonalInfo(_today, firstName: "Grace")
+      () => user.UpdatePersonalInfo(TestData.Today, firstName: "Grace")
     );
-    Assert.Equal(_validFirstName, user.FirstName);
+    Assert.Equal(TestData.FirstName, user.FirstName);
   }
 
   [Fact]
@@ -205,10 +198,10 @@ public class UserTests
     (
       () => user.UpdatePersonalInfo
       (
-        _today, dateOfBirth: _today.AddYears(-18).AddDays(1)
+        TestData.Today, dateOfBirth: TestData.Today.AddYears(-18).AddDays(1)
       )
     );
-    Assert.Equal(_validDateOfBirth, user.DateOfBirth);
+    Assert.Equal(TestData.DateOfBirth, user.DateOfBirth);
   }
 
   [Fact]

@@ -4,19 +4,12 @@ namespace PropertyManagement.Tests.Unit.Domain.Users;
 
 public class AdminTests
 {
-  private const string _validFirstName = "Ada";
-  private const string _validLastName = "Lovelace";
-  private const string _validPhoneNumber = "+1 555 0100";
-  private const string _validEmail = "ada@example.com";
-  private static readonly DateOnly _validDateOfBirth = new(1815, 12, 10);
-  private static readonly DateOnly _today = new(2026, 12, 7);
-
   private static Admin CreateAdmin
   (
-    string firstName = _validFirstName,
-    string lastName = _validLastName,
-    string phoneNumber = _validPhoneNumber,
-    string email = _validEmail,
+    string firstName = TestData.FirstName,
+    string lastName = TestData.LastName,
+    string phoneNumber = TestData.PhoneNumber,
+    string email = TestData.Email,
     DateOnly? dateOfBirth = null
   ) => new
   (
@@ -24,8 +17,8 @@ public class AdminTests
     lastName,
     phoneNumber,
     email,
-    dateOfBirth ?? _validDateOfBirth,
-    _today
+    dateOfBirth ?? TestData.DateOfBirth,
+    TestData.Today
   );
 
   [Fact]
@@ -33,11 +26,11 @@ public class AdminTests
   {
     Admin admin = CreateAdmin();
 
-    Assert.Equal(_validFirstName, admin.FirstName);
-    Assert.Equal(_validLastName, admin.LastName);
-    Assert.Equal(_validDateOfBirth, admin.DateOfBirth);
-    Assert.Equal(_validPhoneNumber, admin.PhoneNumber);
-    Assert.Equal(_validEmail, admin.Email);
+    Assert.Equal(TestData.FirstName, admin.FirstName);
+    Assert.Equal(TestData.LastName, admin.LastName);
+    Assert.Equal(TestData.DateOfBirth, admin.DateOfBirth);
+    Assert.Equal(TestData.PhoneNumber, admin.PhoneNumber);
+    Assert.Equal(TestData.Email, admin.Email);
   }
 
   [Theory]

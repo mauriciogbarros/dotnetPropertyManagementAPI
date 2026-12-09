@@ -4,13 +4,10 @@ namespace PropertyManagement.Tests.Unit.Domain.Users;
 
 public class EmergencyContactTests
 {
-  private const string _validName = "Warren Buffet";
-  private const string _validPhoneNumber = "+1 444 0002";
-
   private static EmergencyContact CreateEmergencyContact
   (
-    string name = _validName,
-    string phoneNumber = _validPhoneNumber
+    string name = TestData.EmergencyContactName,
+    string phoneNumber = TestData.EmergencyContactPhoneNumber
   ) => new(name, phoneNumber);
 
   [Fact]
@@ -18,8 +15,12 @@ public class EmergencyContactTests
   {
     EmergencyContact emergencyContact = CreateEmergencyContact();
 
-    Assert.Equal(_validName, emergencyContact.Name);
-    Assert.Equal(_validPhoneNumber, emergencyContact.PhoneNumber);
+    Assert.Equal(TestData.EmergencyContactName, emergencyContact.Name);
+    Assert.Equal
+    (
+      TestData.EmergencyContactPhoneNumber,
+      emergencyContact.PhoneNumber
+    );
   }
 
   [Theory]
@@ -61,7 +62,7 @@ public class EmergencyContactTests
     EmergencyContact emergencyContactA = CreateEmergencyContact();
     EmergencyContact emergencyContactB = CreateEmergencyContact
     (
-      name: "Charlie Munger"
+      name: TestData.OtherEmergencyContact.Name
     );
 
     Assert.NotEqual(emergencyContactA, emergencyContactB);
@@ -73,15 +74,23 @@ public class EmergencyContactTests
     EmergencyContact emergencyContactA = CreateEmergencyContact();
     EmergencyContact emergencyContactB = CreateEmergencyContact
     (
-      phoneNumber: "+1 444 0003"
+      phoneNumber: TestData.OtherEmergencyContact.PhoneNumber
     );
 
     Assert.NotEqual(emergencyContactA, emergencyContactB);
   }
 
   [Theory]
-  [InlineData(" Warren Buffet ", _validPhoneNumber)]
-  [InlineData(_validName, " +1 444 0002 ")]
+  [InlineData
+  (
+    " " + TestData.EmergencyContactName + " ",
+    TestData.EmergencyContactPhoneNumber
+  )]
+  [InlineData
+  (
+    TestData.EmergencyContactName,
+    " " + TestData.EmergencyContactPhoneNumber + " "
+  )]
   public void Constructor_WithSurroundingWhitespace_TrimsValues
   (
     string name, string phoneNumber
@@ -92,7 +101,11 @@ public class EmergencyContactTests
       name, phoneNumber
     );
 
-    Assert.Equal(_validName, emergencyContact.Name);
-    Assert.Equal(_validPhoneNumber, emergencyContact.PhoneNumber);
+    Assert.Equal(TestData.EmergencyContactName, emergencyContact.Name);
+    Assert.Equal
+    (
+      TestData.EmergencyContactPhoneNumber,
+      emergencyContact.PhoneNumber
+    );
   }
 }

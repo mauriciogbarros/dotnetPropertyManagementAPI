@@ -16,6 +16,13 @@ public class LayerDependencyTests
   private static readonly Assembly _applicationAssembly = typeof(Backend.Application.AssemblyReference)
     .Assembly;
 
+  private static void AssertNoViolations(TestResult result, string layer)
+    => Assert.True
+    (
+      result.IsSuccessful,
+      $"{layer} types with forbidden dependencies: {string.Join(", ", result.FailingTypeNames ?? [])}"
+    );
+
   [Fact]
   public void Domain_ShouldNotDependOn_OtherLayers()
   {
@@ -28,11 +35,8 @@ public class LayerDependencyTests
         _apiNamespace
       )
       .GetResult();
-    Assert.True
-    (
-      result.IsSuccessful,
-      $"Domain types with forbidden dependencies: {string.Join(", ", result.FailingTypeNames ?? [])}"
-    );
+
+    AssertNoViolations(result, "Domain");
   }
 
   [Fact]
@@ -42,11 +46,8 @@ public class LayerDependencyTests
       .ShouldNot()
       .HaveDependencyOn(_efCoreNamespace)
       .GetResult();
-    Assert.True
-    (
-      result.IsSuccessful,
-      $"Domain types with forbidden dependency on Entity Framework Core"
-    );
+
+    AssertNoViolations(result, "Domain");
   }
 
   [Fact]
@@ -56,11 +57,8 @@ public class LayerDependencyTests
       .ShouldNot()
       .HaveDependencyOn(_apiNamespace)
       .GetResult();
-    Assert.True
-    (
-      result.IsSuccessful,
-      $"Infrastructure types with forbidden dependencies: {string.Join(", ", result.FailingTypeNames ?? [])}"
-    );
+
+    AssertNoViolations(result, "Infrastructure");
   }
 
   [Fact]
@@ -70,10 +68,7 @@ public class LayerDependencyTests
       .ShouldNot()
       .HaveDependencyOnAny(_infrastructureNamespace, _apiNamespace)
       .GetResult();
-    Assert.True
-    (
-      result.IsSuccessful,
-      $"Application types with forbidden dependencies: {string.Join(", ", result.FailingTypeNames ?? [])}"
-    );
+
+    AssertNoViolations(result, "Application");
   }
 }

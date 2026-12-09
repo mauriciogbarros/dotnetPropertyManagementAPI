@@ -11,9 +11,32 @@ public class UserCredentialTests
   (
     2026, 1, 1, 10, 0, 0, TimeSpan.Zero
   );
+  private static readonly DateTimeOffset _lockoutEnd =
+    _now + UserCredential.LockoutDuration;
+  private static readonly DateTimeOffset _beforeLockoutEnd =
+    _lockoutEnd.AddMinutes(-1);
+  private static readonly DateTimeOffset _afterLockoutEnd =
+    _lockoutEnd.AddMinutes(1);
 
   private static UserCredential CreateUserCredential() =>
     new(_userId, _passwordHash);
+
+  private static void RecordFailedLogins
+  (
+    UserCredential userCredential,
+    int count
+  )
+  {
+    for (int i = 0; i < count; i++) userCredential.RecordFailedLogin(_now);
+  }
+
+  // Locked out at _now, until _lockoutEnd.
+  private static UserCredential CreateLockedOutUserCredential()
+  {
+    UserCredential userCredential = CreateUserCredential();
+    RecordFailedLogins(userCredential, UserCredential.MaxFailedAttempts);
+    return userCredential;
+  }
 
   [Fact]
   public void Constructor_WithValidData_SetsAllProperties()
@@ -28,7 +51,7 @@ public class UserCredentialTests
   }
 
   [Fact]
-  public void Constructor_WithEmptyUserId_Throws() => Assert.ThrowsAny<ArgumentException>
+  public void Constructor_WithEmptyUserId_Throws() => Assert.Throws<ArgumentException>
   (
     () => new UserCredential(Guid.Empty, _passwordHash)
   );
@@ -63,100 +86,63 @@ public class UserCredentialTests
   }
 
   [Fact]
-  public void RecordFailedLogin_ReachesLimit_ResetsFailedAttempts()
+  public void RecordFailedLogin_OneBelowLimit_NotLocked()
   {
     UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-
-    Assert.Equal(0, userCredential.FailedAttempts);
-  }
-
-  [Fact]
-  public void RecordFailedLogin_TwoFailures_NotLocked()
-  {
-    UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
+    RecordFailedLogins(userCredential, UserCredential.MaxFailedAttempts - 1);
 
     Assert.False(userCredential.IsLockedOut(_now));
   }
 
   [Fact]
-  public void RecordFailedLogin_ThreeFailures_Locked()
+  public void RecordFailedLogin_ReachesLimit_LocksAndResetsFailedAttempts()
   {
-    UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
+    UserCredential userCredential = CreateLockedOutUserCredential();
 
     Assert.True(userCredential.IsLockedOut(_now));
+    Assert.Equal(0, userCredential.FailedAttempts);
+    Assert.Equal(_lockoutEnd, userCredential.LockoutEnd);
   }
 
   [Fact]
   public void IsLockedOut_BeforeLockoutEnd_IsLockedOut()
   {
-    UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    DateTimeOffset beforeLockout =
-      (_now + UserCredential.LockoutDuration).AddMinutes(-1);
+    UserCredential userCredential = CreateLockedOutUserCredential();
 
-    Assert.True(userCredential.IsLockedOut(beforeLockout));
+    Assert.True(userCredential.IsLockedOut(_beforeLockoutEnd));
   }
 
   [Fact]
   public void IsLockedOut_AfterLockoutEnd_IsNotLockedOut()
   {
-    UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    DateTimeOffset afterLockout =
-      (_now + UserCredential.LockoutDuration).AddMinutes(1);
+    UserCredential userCredential = CreateLockedOutUserCredential();
 
-    Assert.False(userCredential.IsLockedOut(afterLockout));
+    Assert.False(userCredential.IsLockedOut(_afterLockoutEnd));
   }
 
   [Fact]
   public void RecordFailedLogin_DuringLockout_IsIgnored()
   {
-    UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now.AddHours(1));
+    UserCredential userCredential = CreateLockedOutUserCredential();
+    userCredential.RecordFailedLogin(_beforeLockoutEnd);
 
     Assert.Equal(0, userCredential.FailedAttempts);
-    Assert.Equal
-    (
-      _now + UserCredential.LockoutDuration, userCredential.LockoutEnd
-    );
+    Assert.Equal(_lockoutEnd, userCredential.LockoutEnd);
   }
 
   [Fact]
   public void RecordFailedLogin_SingleFailureAfterLockoutEnd_DoesNotLockOut()
   {
-    UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    DateTimeOffset afterLockOut =
-      (_now + UserCredential.LockoutDuration).AddMinutes(1);
-    userCredential.RecordFailedLogin(afterLockOut);
+    UserCredential userCredential = CreateLockedOutUserCredential();
+    userCredential.RecordFailedLogin(_afterLockoutEnd);
 
-    Assert.False(userCredential.IsLockedOut(afterLockOut));
+    Assert.False(userCredential.IsLockedOut(_afterLockoutEnd));
   }
 
   [Fact]
-  public void ResetPasswordHash_WithValidData_SetsAllProperties()
+  public void ResetPasswordHash_WhileLockedOut_SetsHashAndClearsLockout()
   {
-    UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
+    UserCredential userCredential = CreateLockedOutUserCredential();
     userCredential.ResetPasswordHash(_resetPasswordHash);
 
     Assert.Equal(_resetPasswordHash, userCredential.PasswordHash);
@@ -174,29 +160,41 @@ public class UserCredentialTests
     Assert.Equal(_now, userCredential.LastLogin);
   }
 
-  [Fact]
-  public void RecordSuccessfulLogin_AfterLockout_SetsPropertiesCorrectly()
+  [Theory]
+  [InlineData(null)]
+  [InlineData("")]
+  [InlineData("   ")]
+  public void ResetPasswordHash_BlankHash_ThrowsAndKeepsPreviousHash
+  (
+    string? resetPasswordHash
+  )
   {
     UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    DateTimeOffset afterLockOut =
-      (_now + UserCredential.LockoutDuration).AddMinutes(1);
-    userCredential.RecordFailedLogin(afterLockOut);
-    userCredential.RecordSuccessfulLogin(afterLockOut);
 
-    Assert.Equal(0, userCredential.FailedAttempts);
-    Assert.Null(userCredential.LockoutEnd);
-    Assert.Equal(afterLockOut, userCredential.LastLogin);
+    Assert.ThrowsAny<ArgumentException>
+    (
+      () => userCredential.ResetPasswordHash(resetPasswordHash!)
+    );
+    Assert.Equal(_passwordHash, userCredential.PasswordHash);
   }
 
   [Fact]
-  public void RecordSuccessfulLogin_AfterTwoFailedAttempts_SetsPropertiesCorrectly()
+  public void RecordSuccessfulLogin_AfterLockoutEnd_SetsPropertiesCorrectly()
+  {
+    UserCredential userCredential = CreateLockedOutUserCredential();
+    userCredential.RecordFailedLogin(_afterLockoutEnd);
+    userCredential.RecordSuccessfulLogin(_afterLockoutEnd);
+
+    Assert.Equal(0, userCredential.FailedAttempts);
+    Assert.Null(userCredential.LockoutEnd);
+    Assert.Equal(_afterLockoutEnd, userCredential.LastLogin);
+  }
+
+  [Fact]
+  public void RecordSuccessfulLogin_BelowLimit_SetsPropertiesCorrectly()
   {
     UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
+    RecordFailedLogins(userCredential, UserCredential.MaxFailedAttempts - 1);
     userCredential.RecordSuccessfulLogin(_now);
 
     Assert.Equal(0, userCredential.FailedAttempts);
@@ -205,48 +203,18 @@ public class UserCredentialTests
   }
 
   [Fact]
-  public void RecordSuccessfulLogin_WhileLockedOut_Throws()
+  public void RecordSuccessfulLogin_WhileLockedOut_ThrowsAndKeepsLastLogin()
   {
     UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
-    userCredential.RecordFailedLogin(_now);
+    DateTimeOffset earlierLogin = _now.AddHours(-1);
+    userCredential.RecordSuccessfulLogin(earlierLogin);
+    RecordFailedLogins(userCredential, UserCredential.MaxFailedAttempts);
 
     Assert.Throws<InvalidOperationException>
     (
       () => userCredential.RecordSuccessfulLogin(_now)
     );
-  }
-
-  [Fact]
-  public void RecordSuccessfulLogin_WhileLockedOut_KeepsLoginUnchanged()
-  {
-    UserCredential userCredential = CreateUserCredential();
-    userCredential.RecordSuccessfulLogin(_now);
-    DateTimeOffset afterSuccessfulLogin = _now.AddHours(1);
-    userCredential.RecordFailedLogin(afterSuccessfulLogin);
-    userCredential.RecordFailedLogin(afterSuccessfulLogin);
-    userCredential.RecordFailedLogin(afterSuccessfulLogin);
-
-    Assert.Throws<InvalidOperationException>
-    (
-      () => userCredential.RecordSuccessfulLogin(afterSuccessfulLogin)
-    );
-    Assert.Equal(_now, userCredential.LastLogin);
-  }
-
-  [Theory]
-  [InlineData(null)]
-  [InlineData("")]
-  [InlineData("   ")]
-  public void ResetPasswordHash_BlankHash_Throws(
-    string? resetPasswordHash
-  )
-  {
-    UserCredential userCredential = CreateUserCredential();
-    Assert.ThrowsAny<ArgumentException>
-    (
-      () => userCredential.ResetPasswordHash(resetPasswordHash!)
-    );
+    Assert.Equal(earlierLogin, userCredential.LastLogin);
+    Assert.Equal(_lockoutEnd, userCredential.LockoutEnd);
   }
 }
