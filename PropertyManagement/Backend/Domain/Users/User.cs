@@ -4,54 +4,13 @@ namespace PropertyManagement.Backend.Domain.Users;
 
 public abstract partial class User : Entity
 {
-  public string FirstName
-  {
-    get;
-    private set
-    {
-      ArgumentException.ThrowIfNullOrWhiteSpace(value);
-      field = value;
-    }
-  } = string.Empty;
+  public string FirstName { get; private set; } = string.Empty;
 
-  public string LastName
-  {
-    get;
-    private set
-    {
-      ArgumentException.ThrowIfNullOrWhiteSpace(value);
-      field = value;
-    }
-  } = string.Empty;
+  public string LastName { get; private set; } = string.Empty;
 
-  public string PhoneNumber
-  {
-    get;
-    private set
-    {
-      ArgumentException.ThrowIfNullOrWhiteSpace(value);
-      field = value;
-    }
-  } = string.Empty;
+  public string PhoneNumber { get; private set; } = string.Empty;
 
-  public string Email
-  {
-    get;
-    private set
-    {
-      ArgumentException.ThrowIfNullOrWhiteSpace(value);
-      string email = value.Trim();
-      if (!EmailPattern().IsMatch(email))
-      {
-        throw new ArgumentException
-        (
-          "Invalid email format.",
-          nameof(Email)
-        );
-      }
-      field = email;
-    }
-  } = string.Empty;
+  public string Email { get; private set; } = string.Empty;
 
   public DateOnly DateOfBirth { get; private set; }
 
@@ -61,7 +20,7 @@ public abstract partial class User : Entity
 
   public bool IsActive { get; private set; }
 
-  // Used by EF Core when loading from the database
+  // Used by EF Core when loading from the database.
   protected User() { }
 
   protected User
@@ -75,14 +34,21 @@ public abstract partial class User : Entity
   )
   {
     CheckDateOfBirth(dateOfBirth, today);
+    string checkedFirstName = Required(firstName, nameof(firstName));
+    string checkedLastName = Required(lastName, nameof(lastName));
+    string checkedPhoneNumber = Required(phoneNumber, nameof(phoneNumber));
+    string checkedEmail = ValidEmail(email);
+
+    FirstName = checkedFirstName;
+    LastName = checkedLastName;
+    PhoneNumber = checkedPhoneNumber;
+    Email = checkedEmail;
     DateOfBirth = dateOfBirth;
-    FirstName = firstName;
-    LastName = lastName;
-    PhoneNumber = phoneNumber;
-    Email = email;
     IsActive = true;
   }
 
+  // Every value is checked before anything is assigned, so a failed update
+  // leaves the user unchanged.
   public void UpdatePersonalInfo
   (
     DateOnly today,
@@ -94,20 +60,33 @@ public abstract partial class User : Entity
   )
   {
     CheckIsActive();
-    if (dateOfBirth is not null)
-    {
-      CheckDateOfBirth(dateOfBirth.Value, today);
-      DateOfBirth = dateOfBirth.Value;
-    }
-    if (firstName is not null) FirstName = firstName;
-    if (lastName is not null) LastName = lastName;
-    if (phoneNumber is not null) PhoneNumber = phoneNumber;
-    if (email is not null) Email = email;
+    if (dateOfBirth is not null) CheckDateOfBirth(dateOfBirth.Value, today);
+    string? checkedFirstName =
+      firstName is null ? null : Required(firstName, nameof(firstName));
+    string? checkedLastName =
+      lastName is null ? null : Required(lastName, nameof(lastName));
+    string? checkedPhoneNumber =
+      phoneNumber is null ? null : Required(phoneNumber, nameof(phoneNumber));
+    string? checkedEmail = email is null ? null : ValidEmail(email);
+
+    FirstName = checkedFirstName ?? FirstName;
+    LastName = checkedLastName ?? LastName;
+    PhoneNumber = checkedPhoneNumber ?? PhoneNumber;
+    Email = checkedEmail ?? Email;
+    DateOfBirth = dateOfBirth ?? DateOfBirth;
   }
 
   protected void Activate() => IsActive = true;
 
   protected void Deactivate() => IsActive = false;
+
+  protected void CheckIsActive()
+  {
+    if (!IsActive) throw new InvalidOperationException
+    (
+      "Invalid operation: Cannot update an inactive user."
+    );
+  }
 
   private static void CheckDateOfBirth(DateOnly dateOfBirth, DateOnly today)
   {
@@ -118,14 +97,23 @@ public abstract partial class User : Entity
     );
   }
 
+  private static string Required(string value, string paramName)
+  {
+    ArgumentException.ThrowIfNullOrWhiteSpace(value, paramName);
+    return value.Trim();
+  }
+
+  private static string ValidEmail(string email)
+  {
+    string checkedEmail = Required(email, nameof(email));
+    if (!EmailPattern().IsMatch(checkedEmail)) throw new ArgumentException
+    (
+      "Invalid email format.",
+      nameof(email)
+    );
+    return checkedEmail;
+  }
+
   [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
   private static partial Regex EmailPattern();
-
-  protected void CheckIsActive()
-  {
-    if (!IsActive) throw new InvalidOperationException
-    (
-      "Invalid operation: Cannot update an inactive user."
-    );
-  }
 }

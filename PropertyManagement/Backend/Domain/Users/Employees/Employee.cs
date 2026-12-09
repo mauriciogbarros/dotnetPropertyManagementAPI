@@ -26,7 +26,7 @@ public abstract class Employee : User
   ) : base(firstName, lastName, phoneNumber, email, dateOfBirth, today)
   {
     ArgumentNullException.ThrowIfNull(emergencyContact);
-    CheckHiredBy(hiredBy);
+    Guard.ThrowIfEmpty(hiredBy);
     HireDate = GetHireDate(hireDate, today);
     EmergencyContact = emergencyContact;
     Status = EmploymentStatus.Active;
@@ -66,7 +66,7 @@ public abstract class Employee : User
 
   public void Rehire(DateOnly hireDate, Guid hiredBy, DateOnly today)
   {
-    CheckHiredBy(hiredBy);
+    Guard.ThrowIfEmpty(hiredBy);
     DateOnly newHireDate = GetHireDate(hireDate, today);
     CheckEmploymentStatus(EmploymentStatus.Terminated);
     HireDate = newHireDate;
@@ -107,15 +107,6 @@ public abstract class Employee : User
     }
   }
 
-  private static void CheckHiredBy(Guid hiredBy)
-  {
-    if (hiredBy == Guid.Empty) throw new ArgumentException
-    (
-      "Hired-by id is required.",
-      nameof(hiredBy)
-    );
-  }
-
   private void CheckTerminationDate
   (
     DateOnly terminationDate, DateOnly today
@@ -135,14 +126,7 @@ public abstract class Employee : User
 
   private void CheckActorId(Guid actorId)
   {
-    if (actorId == Guid.Empty)
-    {
-      throw new ArgumentException
-      (
-        "Employment status change requires an actor id.",
-        nameof(actorId)
-      );
-    }
+    Guard.ThrowIfEmpty(actorId);
     if (actorId == Id)
     {
       throw new InvalidOperationException

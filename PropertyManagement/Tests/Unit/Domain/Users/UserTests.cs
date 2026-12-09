@@ -97,6 +97,21 @@ public class UserTests
     Assert.Equal("bob@example.com", user.Email);
   }
 
+  [Fact]
+  public void Constructor_WithSurroundingWhitespace_StoresTrimmedValues()
+  {
+    TestUser user = CreateUser
+    (
+      firstName: "  " + TestData.FirstName + "  ",
+      lastName: "  " + TestData.LastName + "  ",
+      phoneNumber: "  " + TestData.PhoneNumber + "  "
+    );
+
+    Assert.Equal(TestData.FirstName, user.FirstName);
+    Assert.Equal(TestData.LastName, user.LastName);
+    Assert.Equal(TestData.PhoneNumber, user.PhoneNumber);
+  }
+
   [Theory]
   [InlineData(null)]
   [InlineData("")]
@@ -175,6 +190,43 @@ public class UserTests
       () => user.UpdatePersonalInfo(TestData.Today, email: "not-an-email")
     );
     Assert.Equal(TestData.Email, user.Email);
+  }
+
+  [Fact]
+  public void UpdatePersonalInfo_WithOneInvalidValue_ChangesNothing()
+  {
+    TestUser user = CreateUser();
+
+    Assert.Throws<ArgumentException>
+    (
+      () => user.UpdatePersonalInfo
+      (
+        TestData.Today,
+        firstName: "Grace",
+        email: "not-an-email",
+        dateOfBirth: new DateOnly(1985, 1, 2)
+      )
+    );
+    Assert.Equal(TestData.FirstName, user.FirstName);
+    Assert.Equal(TestData.Email, user.Email);
+    Assert.Equal(TestData.DateOfBirth, user.DateOfBirth);
+  }
+
+  [Fact]
+  public void UpdatePersonalInfo_WithSurroundingWhitespace_StoresTrimmedValues()
+  {
+    TestUser user = CreateUser();
+    user.UpdatePersonalInfo
+    (
+      TestData.Today,
+      firstName: "  Grace  ",
+      lastName: "  Hopper  ",
+      phoneNumber: "  +1 555 0199  "
+    );
+
+    Assert.Equal("Grace", user.FirstName);
+    Assert.Equal("Hopper", user.LastName);
+    Assert.Equal("+1 555 0199", user.PhoneNumber);
   }
 
   [Fact]
