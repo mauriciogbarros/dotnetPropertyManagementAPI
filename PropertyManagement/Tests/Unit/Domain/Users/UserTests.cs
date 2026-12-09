@@ -11,7 +11,7 @@ public class UserTests
   private static readonly DateOnly _today = new(2026, 12, 7);
   private static readonly DateOnly _validDateOfBirth = new(1990, 5, 17);
 
-  private static User CreateUser
+  private static TestUser CreateUser
   (
     string firstName = _validFirstName,
     string lastName = _validLastName,
@@ -31,7 +31,7 @@ public class UserTests
   [Fact]
   public void Constructor_WithValidData_SetsAllProperties()
   {
-    User user = CreateUser();
+    TestUser user = CreateUser();
 
     Assert.Equal(_validFirstName, user.FirstName);
     Assert.Equal(_validLastName, user.LastName);
@@ -43,7 +43,7 @@ public class UserTests
   [Fact]
   public void Constructor_GeneratesNonEmptyId()
   {
-    User user = CreateUser();
+    TestUser user = CreateUser();
 
     Assert.NotEqual(Guid.Empty, user.Id);
   }
@@ -91,7 +91,7 @@ public class UserTests
   [Fact]
   public void Constructor_WhenTurning18Today_IsAccepted()
   {
-    User user = CreateUser(dateOfBirth: _today.AddYears(-18));
+    TestUser user = CreateUser(dateOfBirth: _today.AddYears(-18));
 
     Assert.Equal(_today.AddYears(-18), user.DateOfBirth);
   }
@@ -99,7 +99,7 @@ public class UserTests
   [Fact]
   public void Constructor_WithSurroundingWhitespaceInEmail_StoresTrimmedEmail()
   {
-    User user = CreateUser(email: "  bob@example.com  ");
+    TestUser user = CreateUser(email: "  bob@example.com  ");
 
     Assert.Equal("bob@example.com", user.Email);
   }
@@ -120,7 +120,7 @@ public class UserTests
   [Fact]
   public void UpdatePersonalInfo_WithValidData_UpdatesProperties()
   {
-    User user = CreateUser();
+    TestUser user = CreateUser();
     DateOnly newDateOfBirth = new(1985, 1, 2);
     user.UpdatePersonalInfo
     (
@@ -142,7 +142,7 @@ public class UserTests
   [Fact]
   public void UpdatePersonalInfo_PartialUpdate_DoesNotChangeOtherProperties()
   {
-    User user = CreateUser();
+    TestUser user = CreateUser();
     user.UpdatePersonalInfo
     (
       _today,
@@ -165,7 +165,7 @@ public class UserTests
     string? firstName
   )
   {
-    User user = CreateUser();
+    TestUser user = CreateUser();
     Assert.ThrowsAny<ArgumentException>
     (
       () => user.UpdatePersonalInfo(_today, firstName: firstName)
@@ -175,7 +175,7 @@ public class UserTests
   [Fact]
   public void UpdatePersonalInfo_WithInvalidEmail_ThrowsAndKeepsPreviousEmail()
   {
-    User user = CreateUser();
+    TestUser user = CreateUser();
 
     Assert.Throws<ArgumentException>
     (
@@ -187,8 +187,8 @@ public class UserTests
   [Fact]
   public void UpdatePersonalInfo_WhenInactive_Throws()
   {
-    User user = CreateUser();
-    user.Deactivate();
+    TestUser user = CreateUser();
+    user.CallDeactivate();
 
     Assert.Throws<InvalidOperationException>
     (
@@ -200,7 +200,7 @@ public class UserTests
   [Fact]
   public void UpdatePersonalInfo_WithAgeUnder18_Throws()
   {
-    User user = CreateUser();
+    TestUser user = CreateUser();
     Assert.ThrowsAny<ArgumentException>
     (
       () => user.UpdatePersonalInfo
@@ -214,7 +214,7 @@ public class UserTests
   [Fact]
   public void NewUser_IsActive()
   {
-    User user = CreateUser();
+    TestUser user = CreateUser();
 
     Assert.True(user.IsActive);
   }
@@ -222,8 +222,8 @@ public class UserTests
   [Fact]
   public void Deactivate_SetsIsActiveToFalse()
   {
-    User user = CreateUser();
-    user.Deactivate();
+    TestUser user = CreateUser();
+    user.CallDeactivate();
 
     Assert.False(user.IsActive);
   }
@@ -231,28 +231,24 @@ public class UserTests
   [Fact]
   public void Activate_AfterDeactivate_SetsIsActiveToTrue()
   {
-    User user = CreateUser();
-    user.Deactivate();
-    user.Activate();
+    TestUser user = CreateUser();
+    user.CallDeactivate();
+    user.CallActivate();
 
     Assert.True(user.IsActive);
   }
-}
 
-file sealed class TestUser
-(
-  string firstName,
-  string lastName,
-  string phoneNumber,
-  string email,
-  DateOnly dateOfBirth,
-  DateOnly today
-) : User
-(
-  firstName,
-  lastName,
-  phoneNumber,
-  email,
-  dateOfBirth,
-  today
-);
+  private sealed class TestUser
+  (
+    string firstName,
+    string lastName,
+    string phoneNumber,
+    string email,
+    DateOnly dateOfBirth,
+    DateOnly today
+  ) : User(firstName, lastName, phoneNumber, email, dateOfBirth, today)
+  {
+    public void CallActivate() => Activate();
+    public void CallDeactivate() => Deactivate();
+  }
+}

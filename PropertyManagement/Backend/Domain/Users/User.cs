@@ -93,10 +93,7 @@ public abstract partial class User : Entity
     DateOnly? dateOfBirth = null
   )
   {
-    if (!IsActive) throw new InvalidOperationException
-    (
-      "Cannot update an inactive user."
-    );
+    CheckIsActive();
     if (dateOfBirth is not null)
     {
       CheckDateOfBirth(dateOfBirth.Value, today);
@@ -108,9 +105,9 @@ public abstract partial class User : Entity
     if (email is not null) Email = email;
   }
 
-  public void Activate() => IsActive = true;
+  protected void Activate() => IsActive = true;
 
-  public void Deactivate() => IsActive = false;
+  protected void Deactivate() => IsActive = false;
 
   private static void CheckDateOfBirth(DateOnly dateOfBirth, DateOnly today)
   {
@@ -123,4 +120,12 @@ public abstract partial class User : Entity
 
   [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
   private static partial Regex EmailPattern();
+
+  protected void CheckIsActive()
+  {
+    if (!IsActive) throw new InvalidOperationException
+    (
+      "Invalid operation: Cannot update of an inactive user."
+    );
+  }
 }

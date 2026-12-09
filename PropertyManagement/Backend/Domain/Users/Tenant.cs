@@ -24,8 +24,13 @@ public sealed class Tenant : User
   public void UpdateEmergencyContact(EmergencyContact emergencyContact)
   {
     ArgumentNullException.ThrowIfNull(emergencyContact);
+    CheckIsActive();
     EmergencyContact = emergencyContact;
   }
 
-  public void RemoveEmergencyContact() => EmergencyContact = null;
+  public void RemoveEmergencyContact()
+  {
+    CheckIsActive();
+    EmergencyContact = null;
+  }
 }
