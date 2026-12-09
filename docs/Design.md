@@ -111,7 +111,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 | **Tenant** | A person who rents a private unit. | Optional emergency contact (name and phone, set together). No status of its own: whether the account can log in comes from the user's active flag, and whether they currently rent comes from their lease. Which unit they occupy comes from their lease, never from a column on the tenant. |
 | **Employee** (abstract) | A staff member. | Hire date (today or later), who hired them (a manager, or the admin for manager accounts), termination date (today or later and not before the hire date, set when termination is initiated), who initiated the termination (a manager, or the admin for manager accounts), employment status, required emergency contact (name and phone). Owns its wage history. Notes about an employee are an append-only journal (author, time, text) that only managers can add to, never about themselves, for example to record a previous employment period on rehire. Employees can read the notes about themselves. Subtypes are Manager and Technician. |
 | **Manager** | An employee with operational authority over the building. | No extra data. The role determines what they can see and do (section 6). |
-| **Technician** | An employee who performs maintenance work. | Skills, assigned tickets, time entries. |
+| **Technician** | An employee who performs maintenance work. | Skills, assigned tickets, time entries. Only an Active technician can be assigned tickets (`IsAssignable`); a technician pending termination gets no new tickets. |
 | **Admin** | A user type for structural and system administration. | No extra data. Exactly one exists, and it is never deactivated. Can view, edit, terminate, and rehire manager accounts. Has no access to tickets, leases, payments, or wages (a boundary that may be revisited later). The one exception: an admin sets a manager's wage when creating or rehiring them. |
 | **WageHistory** | The hourly wage of an employee over time. | A value object (`Wage`) owned by Employee, with no id of its own: its key is the employee and the effective-from date. Wage, effective-from and effective-to dates (effective-to is empty for the current wage), and who changed it. Append-only: adding a wage closes the previous one, and periods never overlap, so past labor costs stay correct. See [ADR 0003](adr/0003-owned-value-object-histories.md). |
 | **Skill** | A capability a technician can have, and also the list of ticket categories. | One shared list (for example Plumbing, Electrical, HVAC, General maintenance). Managed by managers. |
@@ -410,7 +410,7 @@ erDiagram
 
 ### 4.4 Notes the diagram cannot express
 
-- **Ticket event types:** `StatusChanged`, `CategoryChanged`, `Assigned`, `Unassigned`, `CategoryReviewRequested`, `CategoryReviewDismissed`. `from_value` and `to_value` hold the old and new status, category, or technician as text. `comment_id` points to the comment that explains the event and is required for `StatusChanged`, `CategoryReviewRequested`, and `CategoryReviewDismissed`.
+- **Ticket event types:** `StatusChanged`, `CategoryChanged`, `Assigned`, `Unassigned`, `CategoryReviewRequested`, `CategoryReviewDismissed`. `from_value` and `to_value` hold the old and new status, category, or technician as text. `comment_id` points to the comment that explains the event and is required for `StatusChanged`, `CategoryReviewRequested`, `CategoryReviewDismissed`, and the `Unassigned` and `Assigned` events of a reassignment (not for a first assignment).
 - **Who resolved or closed a ticket** is read from `ticket_event`. The ticket itself keeps only the timestamps and the closed reason.
 - **Constraints to add in migrations:**
   - Unique `(lease, period, type)` on `charge`.
@@ -454,7 +454,7 @@ stateDiagram-v2
 #### Typical flow
 
 1. A tenant opens a ticket for their unit and chooses a **category**.
-2. A manager assigns a technician. The assignment list contains only technicians who have the skill matching the category.
+2. A manager assigns a technician. The assignment list contains only Active technicians who have the skill matching the category.
 3. The technician visits the unit and inspects the problem. The ticket is still **Open**.
 4. If the technician agrees with the category, they set the ticket to **In Progress** and do the work.
 5. If the problem belongs to another category, the technician keeps the ticket Open, posts a comment explaining their view, and **requests a category review**. The ticket then appears in the manager's review filter. The manager either changes the category (which automatically clears the assigned technician and the manager then picks from a newly filtered list), or dismisses the review request with a required comment (which clears the ticket from the review filter without changing the category or assignment).
@@ -479,7 +479,8 @@ stateDiagram-v2
 - **Every status change must have a comment.** The comment is a normal ticket comment, linked from the `StatusChanged` event.
 - **Closed is final.** A Closed ticket is fully read-only, including comments, for every role. There is no reopening. A related problem gets a new ticket.
 - **Category changes** are only possible while the ticket is Open, only by a manager, and always clear the assigned technician. After work has started the category is frozen. If a wrong category is found later, cancel the ticket with a note and open a new one.
-- **Assignment** is only possible to technicians whose skills include the ticket's category, and only while the ticket is Open. Once the ticket is In Progress the assigned technician cannot be changed. The assignment endpoint enforces the skill rule itself, not only the list shown to the manager.
+- **Assignment** is only possible to Active technicians (`Technician.IsAssignable`) whose skills include the ticket's category. A technician pending termination receives no new tickets. The assignment endpoint enforces these rules itself, not only the list shown to the manager.
+- **Reassignment** by a manager is possible while the ticket is Open. Once the ticket is In Progress or Work Done the assigned technician cannot be changed, and a ticket whose technician becomes unavailable is cancelled and a new ticket opened, **except when the assigned technician is pending termination**: then the manager can reassign an In Progress or Work Done ticket to another eligible technician. Resolved and Closed tickets are never reassigned. The ticket keeps its status, and time entries stay with whoever logged them. **Every reassignment requires a comment** (a neutral reason in the ticket journal), linked from the `Unassigned` and `Assigned` events it records. The first assignment needs no comment.
 - **Category review request:** a technician assigned to an Open ticket can request one, with a required comment. The manager's filter shows Open tickets whose latest category-related event is a review request. The request is answered when the manager changes the category, dismisses the request with a required comment, or when the ticket leaves Open.
 - **Closed reason** is Completed exactly when the ticket was closed from Resolved, and Cancelled otherwise.
 - **Comments are a permanent journal.** They cannot be edited or deleted. A mistake is corrected with a new comment.
@@ -610,7 +611,7 @@ stateDiagram-v2
   [*] --> Active : onboarded
   Active --> PendingTermination : termination initiated
   PendingTermination --> Active : termination cancelled
-  PendingTermination --> Terminated : termination finalised (technician: no open assigned tickets)
+  PendingTermination --> Terminated : termination finalised (technician: no unresolved assigned tickets)
   Terminated --> Active : rehired
   Terminated --> [*]
 ```
@@ -622,7 +623,8 @@ stateDiagram-v2
 - Terminating the last active manager is allowed. If the business needs a manager again, the admin creates or rehires one.
 - A manager initiates termination by recording a `termination_date`, which is required and must be today or later, and not before the employee's `hire_date` (an employee hired to start in the future cannot be terminated before they start). Who initiated it is recorded in `terminated_by`. The employee's `employment_status` becomes PendingTermination.
 - While PendingTermination, the manager can cancel the termination: `employment_status` returns to Active, and `termination_date` and `terminated_by` are cleared.
-- A **technician's** termination can only be finalised when they have **no open assigned tickets**. The manager must reassign every open ticket first, and becomes the new `created_by` on those tickets. The Application layer counts the open tickets and passes the count to the domain, which enforces the rule. Managers have no assigned tickets, so this check does not apply to them.
+- A **technician's** termination can only be finalised when they have **no unresolved assigned tickets**. A ticket is unresolved while it is Open, In Progress, or Work Done; once Resolved, the technician's work on it is finished (a manager still closes it). The Application layer counts the unresolved tickets and passes the count to the domain, which enforces the rule. Managers have no assigned tickets, so this check does not apply to them.
+- **While a technician is pending termination**, they receive no new tickets and finish the work they can. The technician and the manager agree which tickets the manager reassigns to other technicians (Open tickets, and In Progress or Work Done tickets by the exception in section 5.1). The agreement is recorded in a note about the employee. The required reassignment comment on each ticket gives only a neutral reason, because ticket comments are permanent and visible to tenants.
 - Termination can be finalised before the termination date arrives (early termination). In that case `termination_date` is set to the day of finalisation, so the recorded date matches the day the employee actually stopped.
 - When termination is finalised, `employment_status` is set to Terminated, `is_active` is set to false, and the account cannot log in.
 - Employees whose employment ended before the system was installed are cleaned up by the admin during installation. Once the system is running, no termination date is ever in the past when it is recorded.
@@ -706,7 +708,7 @@ Changing your own email requires the current password, a unique address, and con
 |---|---|---|---|---|
 | Open a ticket, choosing a category | Own unit, active lease | — | Any unit | — |
 | View ticket, comments, and event timeline | Own unit, created during their lease | Yes | Yes | — |
-| Assign or reassign a technician (only while Open, eligible technicians only) | — | — | Yes | — |
+| Assign or reassign a technician (eligible, Active technicians only; reassignment needs a comment and is possible while Open, or In Progress or Work Done when the assigned technician is pending termination) | — | — | Yes | — |
 | Change category (only while Open, clears the assigned technician) | — | — | Yes | — |
 | Request category review (comment required, ticket Open) | — | Assigned | — | — |
 | Open → In Progress | — | Assigned | — | — |
@@ -744,7 +746,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 | Rent charges are unique per lease, period, and type. | Database |
 | Wage and rate histories are append-only and never overlap. Adding a new entry closes the previous one. | Domain (`Employee`, `Unit`) and database |
 | An employee's hire date, at hire and at rehire, is today or later, in the building's time zone. | Domain (`Employee`) |
-| Termination follows section 5.6: Active → PendingTermination → Terminated, cancellable while pending. The termination date is required, today or later, and not before the hire date. Finalising early moves the termination date to that day. A technician's termination is finalised only with no open assigned tickets. | Domain (`Employee`, `Technician`; the open-ticket count is supplied by the Application layer) |
+| Termination follows section 5.6: Active → PendingTermination → Terminated, cancellable while pending. The termination date is required, today or later, and not before the hire date. Finalising early moves the termination date to that day. A technician's termination is finalised only with no unresolved assigned tickets (Open, In Progress, or Work Done). | Domain (`Employee`, `Technician`; the unresolved-ticket count is supplied by the Application layer) |
 | No employee initiates, cancels, or finalises their own termination. The person acting is recorded as `terminated_by` at initiation. | Domain (`Employee`; the actor's id is supplied by the Application layer) |
 | The admin terminates and rehires manager accounts only. Technicians terminate no one. | Application service |
 | Rehire sets a new wage. | Domain (`Employee`) |
@@ -756,7 +758,8 @@ Former tenants keep **read-only** access to their own payment and ticket history
 | A Closed ticket rejects every mutation (status, category, assignment, comments, time entries) from every role. | `MaintenanceTicket` entity |
 | Category changes only while Open, only by a manager, and they clear the assignment. | `MaintenanceTicket` entity |
 | A technician can be assigned only if their skills include the ticket's category. | Application service (assignment) |
-| Assignment and reassignment are only possible while the ticket is Open. | `MaintenanceTicket` entity |
+| Only an Active technician can be assigned or receive a reassigned ticket. | Domain (`Technician.IsAssignable`) and Application service (assignment) |
+| Assignment and reassignment are possible while the ticket is Open. An In Progress or Work Done ticket can be reassigned only when its technician is pending termination. Resolved and Closed tickets are never reassigned. Every reassignment requires a comment. | `MaintenanceTicket` entity (the current technician's status is supplied by the Application layer) |
 | Closed reason is Completed only when closed from Resolved. | `MaintenanceTicket` entity |
 | Comments and events are append-only: there is no update or delete operation. | Domain, no endpoints, optionally database permissions |
 | A technician can log time only on a ticket assigned to them. Entries stay on the ticket after unassignment, but the unassigned technician cannot add more. | Application service |
@@ -834,7 +837,9 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - `changed_by` on a wage is also a foreign key to `user`, so the admin is recorded when it sets a manager's wage at creation or rehire. The database does not guarantee that these ids belong to a manager or the admin; the Application layer enforces who may hire and set wages.
 - A terminated employee's time entries, wage history, and ticket history remain visible to managers.
 - Every termination, of a manager or a technician, goes through PendingTermination and can be cancelled while pending. One state machine for all employees keeps the domain simple.
-- A technician's termination cannot be finalised while they have open assigned tickets. The manager handling the termination must reassign all open tickets first, becoming the new `created_by` on each. A `Technician` does not hold its tickets (they are a separate aggregate), so the Application layer counts them and passes the count to the domain method, which enforces the rule.
+- A technician's termination cannot be finalised while they have unresolved assigned tickets (Open, In Progress, or Work Done). Resolved counts as finished for the technician, while the manager stays in the loop by closing it. A `Technician` does not hold its tickets (they are a separate aggregate), so the Application layer counts them and passes the count to the domain method, which enforces the rule.
+- **A technician pending termination receives no new tickets** (`Technician.IsAssignable` is true only while Active). Initiating a termination is the signal to stop new work. The trade-off is accepted: during a long notice period the technician gets no new tickets, so a manager who wants them to keep taking work initiates the termination closer to the leaving date.
+- During the pending period, the technician finishes what they can, and the people involved agree which tickets the manager reassigns. The system enables the decision (see the reassignment exception under Maintenance) and records it in an employee note; it does not make it. The ticket's required reassignment comment stays neutral, because comments are permanent and visible to tenants.
 - Tenant reactivation requires a new active lease. Employee reactivation happens only through rehire.
 - Managers terminate other employees, managers included, but never themselves. The self-termination rule is enforced in the domain: initiate, cancel, and finalise each take the id of the person acting, and `Employee` refuses its own id (`InvalidOperationException`; an empty id is an `ArgumentException`). The rule concerns the employee's own identity, which the domain already knows, so it is an invariant of `Employee` and cannot be forgotten in one of three use cases. Role rules stay in the Application layer, because an id alone does not say whether it belongs to a manager or the admin.
 - `terminated_by` records who initiated the termination, the moment of the decision, set together with `termination_date`. Finalising keeps it; cancelling and rehire clear it. Who finalised or cancelled is left to a future audit log or a note. The admin terminates and rehires manager accounts, so a manager can be removed even if no other manager exists.
@@ -859,7 +864,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - A manager can dismiss a category review request with a required comment, recorded as a `CategoryReviewDismissed` event. The ticket stays Open and the category and assignment are unchanged.
 - Tenants see every ticket of their unit created during their lease.
 - Technicians can log time while a ticket is Open (for the inspection visit). Entries stay on the ticket after unassignment. Time entries ship with the financial milestone.
-- **Assignment** and reassignment are only possible while a ticket is Open. A manager cannot change the technician once the ticket is In Progress. If a technician becomes unavailable after work has started, the ticket must be cancelled with a comment and a new ticket opened.
+- **Assignment** and reassignment are possible while a ticket is Open. A manager cannot change the technician once the ticket is In Progress; if a technician becomes unavailable after work has started, the ticket is cancelled with a comment and a new ticket opened. **Exception:** when the assigned technician is pending termination, a manager can reassign an In Progress or Work Done ticket, so a leaving technician's unresolved work can be handed over instead of cancelled, and their termination is not blocked by tickets waiting on the tenant. The ticket keeps its status. Resolved and Closed tickets are never reassigned. Every reassignment requires a comment, linked from its `Unassigned` and `Assigned` events, so the journal explains why the technician changed. The comment states a neutral reason; the details of a termination go in an employee note.
 
 ### Documentation commitments for the README
 
