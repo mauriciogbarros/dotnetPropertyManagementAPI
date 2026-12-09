@@ -91,11 +91,11 @@ PropertyManagement/
 | `Tenant` | `sealed`, derives from `User`. `EmergencyContact?` (optional). Constructor: the six `User` parameters plus `EmergencyContact? emergencyContact = null`. `UpdateEmergencyContact(contact)` (`ThrowIfNull`, then `CheckIsActive`), `RemoveEmergencyContact()` (`CheckIsActive`). No status property and, until M3, no way to deactivate. |
 | `Admin` | `sealed`, derives from `User`, no data of its own. Constructor with the six `User` parameters. |
 | `EmploymentStatus` | `byte` enum: `Active = 0, PendingTermination = 1, Terminated = 2`. |
-| `Employee` | Abstract, derives from `User`. `HiredBy` (`Guid`), `HireDate`, `TerminationDate?`, `Status`, `EmergencyContact` (required). Constructor: the six `User` parameters plus `(Guid hiredBy, DateOnly? hireDate, EmergencyContact emergencyContact)`. `UpdateEmergencyContact`. `InitiateTermination(terminationDate, today)`, `CancelTermination()` (clears the date), `Rehire(hireDate, hiredBy, today)` (clears the date, `Activate()`), `protected FinalizeTermination(today)` (moves a future date to today, Terminated, `Deactivate()`). Private helpers: `GetHireDate` (past throws, else `hireDate ?? today`), `CheckHiredBy`, `CheckTerminationDate`, `CheckEmploymentStatus(required)`. |
+| `Employee` | Abstract, derives from `User`. `HiredBy` (`Guid`), `HireDate`, `TerminationDate?`, `Status`, `EmergencyContact` (required). Constructor: the six `User` parameters plus `(Guid hiredBy, DateOnly? hireDate, EmergencyContact emergencyContact)`. `UpdateEmergencyContact`. `InitiateTermination(terminationDate, today)`, `CancelTermination()` (clears the date), `Rehire(hireDate, hiredBy, today)` (clears the date, `Activate()`), `protected FinalizeTerminationCore(today)` (moves a future date to today, Terminated, `Deactivate()`). **`TerminatedBy` and actor parameters are decided but not yet coded** (see section 10). Private helpers: `GetHireDate` (past throws, else `hireDate ?? today`), `CheckHiredBy`, `CheckTerminationDate`, `CheckEmploymentStatus(required)`. |
 
 **Tests** (`Tests/Unit/Domain/Users/`): `UserTests`, `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`, `Employees/EmployeeTests`. All use a fixed `_today = new(2026, 12, 7)`. **113 domain and 4 architecture tests pass.**
 
-**Test doubles for abstract types** are `private sealed class`es nested in the test class (`TestUser`, `TestEmployee`), with public `Call...` wrappers for protected members (`CallActivate`, `CallDeactivate`, `CallFinalizeTermination`). A `file` class can't appear in a member signature of the public test class (CS9051), and the factory has to return the test type to reach the wrappers.
+**Test doubles for abstract types** are `private sealed class`es nested in the test class (`TestUser`, `TestEmployee`), with public `Call...` wrappers for protected members (`CallActivate`, `CallDeactivate`, `CallFinalizeTerminationCore`). A `file` class can't appear in a member signature of the public test class (CS9051), and the factory has to return the test type to reach the wrappers.
 
 ## 7. Domain and testing conventions (also in Design.md section 8)
 
@@ -140,14 +140,14 @@ PropertyManagement/
 - **Tenant:** no status column. Optional emergency contact (check constraint: name and phone both set or both null). The unit comes from the lease.
 - **Admin:** exactly one admin, **never deactivated**. Creates, views, edits, **terminates and rehires** manager accounts (deactivating a manager = terminating them); keeps changing any account's email, and unit structure. In practice it creates only the first manager at installation, or a new manager as a recovery when none is left. It sets a manager's wage when creating or rehiring them, its only wage action, and never sees wage history. It cleans up pre-installation employee data (for example past termination dates) during installation.
 - **Employee:**
-  - hire date (**today or later**, at hire and rehire; existing staff at installation get the installation date), `hired_by`, termination date, `EmploymentStatus` (`Active = 0, PendingTermination = 1, Terminated = 2`, `byte`-backed enum, stored as a string later), **required** emergency contact;
+  - hire date (**today or later**, at hire and rehire; existing staff at installation get the installation date), `hired_by`, termination date, `terminated_by` (who initiated it; FK to `user`, nullable, set and cleared with the termination date), `EmploymentStatus` (`Active = 0, PendingTermination = 1, Terminated = 2`, `byte`-backed enum, stored as a string later), **required** emergency contact;
   - **`hired_by` is a non-nullable `Guid`, a foreign key to `user`**: a manager, or the admin for manager accounts. The Application layer enforces who may hire;
   - owns its **wage history** (ADR 0003, see below); created with an initial wage, and rehire sets a new one;
   - **notes** about an employee are an append-only journal (author, time, text), added only by managers. The notes model is still being designed (see section 10);
   - **termination** (same state machine for managers and technicians): `InitiateTermination(terminationDate, today)` Active → PendingTermination, termination date required, today or later and not before `HireDate`; `CancelTermination()` PendingTermination → Active, clears the date; `FinaliseTermination(today)` PendingTermination → Terminated and `Deactivate()`. Finalising early (termination date after today) moves the termination date to today; a date already passed stays unchanged. **Technician** finalisation also takes the open-assigned-ticket count (from the Application layer) and throws if it's above 0; the manager reassigns the tickets first, becoming `created_by`. A protected method in `Employee` does the shared finalising;
   - **rehire** reuses the account: `Rehire(hireDate, hiredBy, today)` Terminated → Active, new hire date and `hired_by`, clears the termination date, `Activate()`. The previous period is recorded as a note. Personal-data updates are a separate step after rehire;
   - wrong-status calls throw `InvalidOperationException`; each transition needs a test from an allowed status and one from a wrong status.
-  - **who terminates (Application layer checks):** a manager terminates other employees, managers included, never themselves; the admin terminates manager accounts. Terminating the last active manager is allowed (the admin creates or rehires one if needed);
+  - **who terminates:** a manager terminates other employees, managers included, never themselves; the admin terminates manager accounts. **The self check is in the domain**: initiate, cancel and finalise each take the actor's id; `Guid.Empty` throws `ArgumentException`, the employee's own `Id` throws `InvalidOperationException`. Role checks stay in the Application layer. Terminating the last active manager is allowed (the admin creates or rehires one if needed);
   - **rehire** by a manager, or by the admin for manager accounts; **rehire sets a new wage** (so `Rehire` will take a wage once `Wage` exists);
   - **notes:** managers write notes about other employees, never themselves; every employee can read the notes about themselves;
   - **deactivation:** tenants by a manager (M3); employees only through termination; the admin never.
@@ -171,13 +171,21 @@ PropertyManagement/
 | `b8d2e9c` | `Employee`, `EmploymentStatus` and `EmployeeTests` (33 tests) |
 | `76ba66c` | Design.md: protected activation decision; this file |
 | `3d1bd4b` | Message wording in `User` and `Employee` |
-| (session 7) | Design.md: manager termination, admin and notes rules; this file |
+| `872ecd4` | Design.md: manager termination, admin and notes rules; this file |
+| `207c833` | Design.md: `terminated_by` and the domain self-termination check |
 
 ## 10. Next steps and open items
 
 **Next: `Manager` and `Technician`**, then `Wage`.
 
-- `Manager` and `Technician` are `sealed`, derive from `Employee`, and expose a public `FinalizeTermination` that calls the protected one. `Technician`'s also takes the open-assigned-ticket count and throws `InvalidOperationException` if it's above 0. Subtype tests cover only what each subtype adds.
+- `Manager` and `Technician` are `sealed`, derive from `Employee`, and expose a public `FinalizeTermination` that calls `FinalizeTerminationCore`. `Technician`'s also takes the open-assigned-ticket count and throws `InvalidOperationException` if it's above 0. Subtype tests cover only what each subtype adds.
+- `Manager` and `ManagerTests` are written but uncommitted. Review fixes pending: test namespace `Test` → `Tests`; `Assert.Throws<ArgumentException>` and the name `Constructor_WithEmptyHiredBy_Throws`; state-unchanged asserts in `FinalizeTermination_WhenActive_Throws`; drop `base.` in `Manager`.
+- **Then `TerminatedBy`** (decided 2026-12-09):
+  - `Guid? TerminatedBy` on `Employee`;
+  - `InitiateTermination(terminationDate, terminatedBy, today)` sets it; `CancelTermination(cancelledBy)` clears it with the date; `FinalizeTerminationCore(finalizedBy, today)` keeps it; `Rehire` clears it;
+  - one `private void CheckActor(Guid actorId)` for the two checks, used by all three;
+  - public signatures: `Manager.FinalizeTermination(finalizedBy, today)`, later `Technician.FinalizeTermination(finalizedBy, openAssignedTicketCount, today)`;
+  - tests: self and `Guid.Empty` for each of the three methods (state unchanged); `TerminatedBy` set, cleared, kept, cleared; existing calls gain the argument.
 - `Tenant`'s inactive-guard tests wait until `Tenant` has a deactivating transition (M3).
 
 `Note.cs` (`Backend/Domain/Notes/`, untracked): `public class Note : Entity` with `WrittenBy`, `WrittenTo`, `WrittenAt`, `Text`. It has the `.ToString()` checks to remove (use `Guid.Empty`), should be `sealed` with a private EF Core constructor. **The notes model is undecided:** Mauricio proposed one `note` table where `WrittenTo` can be any entity, with access limited by `WrittenBy`/`WrittenTo`. Claude's concerns: no foreign key possible, permissions need the target's type (suggest a `TargetType` column), overlap with ticket comments and move-out reasons. If kept generic, `Note` is its own aggregate created by Application, not a collection on `User` or `Employee`, and deserves an ADR. Mauricio will build the structure first, then update the docs (Design.md still shows notes as Employee-only).
