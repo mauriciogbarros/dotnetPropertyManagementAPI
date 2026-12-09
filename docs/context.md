@@ -48,17 +48,18 @@ PropertyManagement/
   Directory.Packages.props  (central package versions)
   global.json  docker-compose.yml  .env.example  (.env is git-ignored)
   Backend/{Domain,Application,Infrastructure,Api}/<Layer>.csproj
-  Backend/Domain/Users/Employees/   (Employee, EmploymentStatus)
+  Backend/Domain/Guard.cs          (shared argument checks)
+  Backend/Domain/Users/Employees/   (Employee, EmploymentStatus, Manager)
   Backend/Domain/Notes/             (untracked, work in progress)
   Tests/Architecture/ArchitectureTests.csproj
-  Tests/Unit/{Domain,Application}/<Layer>Tests.csproj   (Domain: Users/, Users/Employees/)
+  Tests/Unit/{Domain,Application}/<Layer>Tests.csproj   (Domain: TestData.cs, Users/, Users/Employees/)
   Tests/Integration/{Api,Infrastructure}/<Layer>Tests.csproj
   Frontend/                 (empty, added in M1)
 ```
 
 - **Naming rule: namespace = folder path.** Every `.csproj` sets `AssemblyName` and `RootNamespace` explicitly: `PropertyManagement.Backend.<Layer>`, `PropertyManagement.Tests.Unit.<Layer>`, `PropertyManagement.Tests.Integration.<Layer>`, `PropertyManagement.Tests.Architecture`.
 - Test projects are named `<Layer>Tests.csproj` because a solution folder can't hold two projects with the same name. The test projects reference `..\..\..\Backend\...`; the Architecture project references `..\..\Backend\...`.
-- **Folders for type groups:** `Users/Employees/` holds `Employee`, `EmploymentStatus`, and later `Manager`, `Technician` and `Wage` (namespace `PropertyManagement.Backend.Domain.Users.Employees`). `Tenant` and `Admin` stay flat in `Users/`.
+- **Folders for type groups:** `Users/Employees/` holds `Employee`, `EmploymentStatus`, `Manager`, and later `Technician` and `Wage` (namespace `PropertyManagement.Backend.Domain.Users.Employees`). `Tenant` and `Admin` stay flat in `Users/`.
 - **Dependencies point inward only:** Application → Domain; Infrastructure → Application and Domain; Api → Application and Infrastructure.
 
 ## 4. Tooling, CI, environment
@@ -85,29 +86,31 @@ PropertyManagement/
 | Type | Summary |
 | --- | --- |
 | `Entity` | Abstract. `public Guid Id { get; }`, set in a protected constructor with `Guid.CreateVersion7()`. Equality by Id is deferred. |
-| `User` | Abstract partial. `FirstName`, `LastName`, `PhoneNumber`, `Email` use the C# 14 `field` keyword with validating private setters (`ThrowIfNullOrWhiteSpace`; `Email` is trimmed, checked against `^[^@\s]+@[^@\s]+\.[^@\s]+$`, and the trimmed value stored). `DateOfBirth` is a plain auto-property; the rule "at least 18" (`dateOfBirth > today.AddYears(-18)` throws) lives in `private static CheckDateOfBirth(dateOfBirth, today)`. `IsActive` (set to `true` in the constructor, no initializer). `CreatedAt`/`UpdatedAt` (non-nullable `DateTimeOffset`, set **only** by a future `SaveChanges` interceptor). Constructor `(firstName, lastName, phoneNumber, email, dateOfBirth, DateOnly today)`. `UpdatePersonalInfo(DateOnly today, string? firstName = null, ..., string? email = null, DateOnly? dateOfBirth = null)`: throws `InvalidOperationException` if inactive; `null` means "leave unchanged", blank throws via the setter. `Activate()` and `Deactivate()` are **protected** (subtypes expose their own transitions); `protected CheckIsActive()` guards every update method. There is no separate `UpdateEmail`. |
-| `UserCredential` | Not an `Entity`. `UserId` is both PK and FK. `PasswordHash`, `FailedAttempts`, `LockoutEnd?`, `LastLogin?`. `MaxFailedAttempts = 3`, `LockoutDuration = 2h`. `RecordFailedLogin(now)`, `RecordSuccessfulLogin(now)` (throws while locked), `ResetPasswordHash(hash)`, `IsLockedOut(now)`. ADR 0002. |
+| `User` | Abstract partial. `FirstName`, `LastName`, `PhoneNumber`, `Email` are plain `{ get; private set; }` properties. Validation lives in `private static` helpers that return the clean value: `Required(value, paramName)` (`ThrowIfNullOrWhiteSpace`, then `Trim()`) and `ValidEmail(email)` (`Required`, then the pattern `^[^@\s]+@[^@\s]+\.[^@\s]+$`). The constructor and `UpdatePersonalInfo` check every value into locals first and assign only afterwards, so a failed update changes nothing. `DateOfBirth` is a plain auto-property; the rule "at least 18" (`dateOfBirth > today.AddYears(-18)` throws) lives in `private static CheckDateOfBirth(dateOfBirth, today)`. `IsActive` (set to `true` in the constructor, no initializer). `CreatedAt`/`UpdatedAt` (non-nullable `DateTimeOffset`, set **only** by a future `SaveChanges` interceptor). Constructor `(firstName, lastName, phoneNumber, email, dateOfBirth, DateOnly today)`. `UpdatePersonalInfo(DateOnly today, string? firstName = null, ..., string? email = null, DateOnly? dateOfBirth = null)`: throws `InvalidOperationException` if inactive; `null` means "leave unchanged", blank throws. `Activate()` and `Deactivate()` are **protected** (subtypes expose their own transitions); `protected CheckIsActive()` guards every update method. There is no separate `UpdateEmail`. |
+| `UserCredential` | `sealed`, not an `Entity`. `UserId` is both PK and FK (`Guard.ThrowIfEmpty`). `PasswordHash`, `FailedAttempts`, `LockoutEnd?`, `LastLogin?`. `MaxFailedAttempts = 3`, `LockoutDuration = 2h`. `RecordFailedLogin(now)` (ignored while locked; reaching the limit calls `LockOut(now)`, which restarts the count), `RecordSuccessfulLogin(now)` (throws while locked), `ResetPasswordHash(hash)`, `IsLockedOut(now)`. Reset and successful login share `private ClearLockout()`. ADR 0002. |
 | `EmergencyContact` | `sealed record` value object. `Name` and `PhoneNumber` get-only, validated, then trimmed. Private constructor for EF Core. |
 | `Tenant` | `sealed`, derives from `User`. `EmergencyContact?` (optional). Constructor: the six `User` parameters plus `EmergencyContact? emergencyContact = null`. `UpdateEmergencyContact(contact)` (`ThrowIfNull`, then `CheckIsActive`), `RemoveEmergencyContact()` (`CheckIsActive`). No status property and, until M3, no way to deactivate. |
 | `Admin` | `sealed`, derives from `User`, no data of its own. Constructor with the six `User` parameters. |
 | `EmploymentStatus` | `byte` enum: `Active = 0, PendingTermination = 1, Terminated = 2`. |
-| `Employee` | Abstract, derives from `User`. `HiredBy` (`Guid`), `HireDate`, `TerminationDate?`, `Status`, `EmergencyContact` (required). Constructor: the six `User` parameters plus `(Guid hiredBy, DateOnly? hireDate, EmergencyContact emergencyContact)`. `UpdateEmergencyContact`. `InitiateTermination(terminationDate, today)`, `CancelTermination()` (clears the date), `Rehire(hireDate, hiredBy, today)` (clears the date, `Activate()`), `protected FinalizeTerminationCore(today)` (moves a future date to today, Terminated, `Deactivate()`). **`TerminatedBy` and actor parameters are decided but not yet coded** (see section 10). Private helpers: `GetHireDate` (past throws, else `hireDate ?? today`), `CheckHiredBy`, `CheckTerminationDate`, `CheckEmploymentStatus(required)`. |
+| `Employee` | Abstract, derives from `User`. `HiredBy` (`Guid`), `TerminatedBy` (`Guid?`, who initiated the termination), `HireDate`, `TerminationDate?`, `Status`, `EmergencyContact` (required). Constructor: the six `User` parameters plus `(Guid hiredBy, DateOnly? hireDate, EmergencyContact emergencyContact)`. `UpdateEmergencyContact`. `InitiateTermination(terminationDate, today, initiatedBy)` (sets the date and `TerminatedBy`), `CancelTermination(cancelledBy)` (clears both), `Rehire(hireDate, hiredBy, today)` (clears both, `Activate()`), `protected FinalizeTerminationCore(today, finalizedBy)` (moves a future date to today, keeps `TerminatedBy`, Terminated, `Deactivate()`). Private helpers: `GetHireDate` (past throws, else `hireDate ?? today`), `CheckTerminationDate`, `CheckEmploymentStatus(required)`, `CheckActorId` (`Guard.ThrowIfEmpty`, then the employee's own `Id` throws `InvalidOperationException`). Argument checks run before the status check. |
+| `Manager` | `sealed`, derives from `Employee`, no data of its own. `FinalizeTermination(today, finalizedBy)` calls `FinalizeTerminationCore`. |
+| `Guard` | `internal static` in `Backend/Domain`. `ThrowIfEmpty(Guid value)` throws `ArgumentException`; the parameter name comes from `[CallerArgumentExpression]`. |
 
-**Tests** (`Tests/Unit/Domain/Users/`): `UserTests`, `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`, `Employees/EmployeeTests`. All use a fixed `_today = new(2026, 12, 7)`. **113 domain and 4 architecture tests pass.**
+**Tests** (`Tests/Unit/Domain/`): `TestData`, and in `Users/`: `UserTests`, `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`, `Employees/EmployeeTests`, `Employees/ManagerTests`. **124 domain and 4 architecture tests pass.** `EmployeeTests` has state-assertion helpers (`AssertActiveWithoutTermination`, `AssertPendingTermination`, `AssertTerminated`); `UserCredentialTests` has `CreateLockedOutUserCredential()`, which loops `MaxFailedAttempts`; `LayerDependencyTests` has `AssertNoViolations(result, layer)`.
 
 **Test doubles for abstract types** are `private sealed class`es nested in the test class (`TestUser`, `TestEmployee`), with public `Call...` wrappers for protected members (`CallActivate`, `CallDeactivate`, `CallFinalizeTerminationCore`). A `file` class can't appear in a member signature of the public test class (CS9051), and the factory has to return the test type to reach the wrappers.
 
 ## 7. Domain and testing conventions (also in Design.md section 8)
 
-- **Private setters.** State changes go through methods named after the business action. Setters store, with validation at most (one rule per property, shared by the constructor and update methods). Rules that need extra input (like `today`) go in `private static Check...` methods.
+- **Private setters.** State changes go through methods named after the business action. Validation lives in `private static` helpers shared by the constructor and update methods: `Check...` when it only throws, a noun-like name (`Required`, `ValidEmail`, `GetHireDate`) when it returns the clean value. Validating inside a setter is avoided, because the setter runs at assignment time, which makes "check before assigning" impossible across several properties.
 - **Invalid input** throws `ArgumentException`. **A call that's invalid in the current state** throws `InvalidOperationException`.
-- **Checking required parameters:** reference types with `ThrowIfNull` / `ThrowIfNullOrWhiteSpace`. Value types (`Guid`, `DateOnly`, `int`) can't be null: check their meaningful default instead (`Guid.Empty`). Never `ThrowIfNullOrWhiteSpace(x.ToString())`, which can never fail.
+- **Checking required parameters:** reference types with `ThrowIfNull` / `ThrowIfNullOrWhiteSpace`. Value types (`Guid`, `DateOnly`, `int`) can't be null: check their meaningful default instead. **Required ids use `Guard.ThrowIfEmpty(id)`** (`Backend/Domain/Guard.cs`), never a hand-written `== Guid.Empty` check; new shared argument checks go into `Guard` too. Never `ThrowIfNullOrWhiteSpace(x.ToString())`, which can never fail.
 - **Partial updates:** nullable parameters, where `null` means "not provided". Blank strings are invalid input and must throw, never be silently ignored.
 - **Null checks come before `.Trim()`,** and the trimmed value is what gets stored.
 - **EF Core constructors:** a non-public parameterless constructor with the comment `// Used by EF Core when loading from the database.`; `private` in sealed classes, `protected` in abstract ones. Non-nullable reference properties get `= null!`. A property initializer doesn't call the setter, so no validation runs on load.
 - **`= null!` vs `?`:** `= null!` for a property EF Core will fill in; `?` only when null is a real state. A nullable parameter takes `= null`.
 - **Subtype constructors must call `: base(...)`.**
-- **Check before assigning:** a method runs every check before changing any state, so a failure leaves the object unchanged.
+- **Check before assigning:** a method runs every check before changing any state, so a failure leaves the object unchanged. When several values are checked, compute each into a local first, then assign them all. Argument checks come before state checks.
 - **One rule, one method:** a rule used in two places (hire date, hired-by) lives in one `private` helper, so the copies can't drift apart.
 - **Value objects as parameters:** a constructor takes the value object (`EmergencyContact`), not its loose parts, so validation exists once and parameters can't be swapped.
 - **Time:** the domain never reads the clock.
@@ -118,11 +121,13 @@ PropertyManagement/
 - **Tests:**
   - named `Method_Scenario_ExpectedResult`;
   - one factory per test class with optional parameters and valid defaults (`??` for non-constant defaults);
-  - a **fixed** `_today`; never `UtcNow` or `Now` in tests;
+  - **shared valid values live in `TestData`** (`Tests/Unit/Domain/TestData.cs`, `internal static`, used as `TestData.X`, not `using static`, because `TestData.EmergencyContact` would clash with the type). Values used by one test class only stay in that class. Constants concatenate inside attributes: `[InlineData(" " + TestData.EmergencyContactName + " ")]`;
+  - a **fixed** `TestData.Today`; never `UtcNow` or `Now` in tests;
   - `[Theory]` with `null`, `""`, `"   "` for blank-string checks (on partial updates only `""` and `"   "`, since `null` means unchanged);
   - boundary tests sit exactly on the edge (turns 18 today: accepted; turns 18 tomorrow: throws);
   - `Assert.Throws` for an exact type, `ThrowsAny` only when subclasses are expected;
-  - a failing action also asserts that state is unchanged;
+  - a failing action also asserts that state is unchanged, and passes values that **differ** from the current state (otherwise an early write is invisible);
+  - helpers for arrange and assert (state-assertion helpers, `Create...` helpers for a given state), never for the act: the call under test stays visible in each test;
   - every test asserts something;
   - subtype tests cover only what the subtype adds (plus one valid and one invalid delegation case).
 - **Make tests fail once before trusting them**, by temporarily breaking the code, then undo the break. Never change a test to match a temporary break.
@@ -172,20 +177,18 @@ PropertyManagement/
 | `76ba66c` | Design.md: protected activation decision; this file |
 | `3d1bd4b` | Message wording in `User` and `Employee` |
 | `872ecd4` | Design.md: manager termination, admin and notes rules; this file |
-| `207c833` | Design.md: `terminated_by` and the domain self-termination check |
+| `207c833`, `02f0796` | Design.md and this file: `terminated_by` and the domain self-termination check |
+| `e05c313` | `Manager`; `TerminatedBy` and actor parameters; `FinalizeTerminationCore`; `EmployeeTests` helpers |
+| `06870a0` | `TestData`; `UserCredentialTests`, `EmergencyContactTests`, `LayerDependencyTests` tidied |
+| `3d6114e` | `User` checks all values before assigning and trims them; `Guard`; `UserCredential` sealed with `ClearLockout` |
+| (session 7 end) | This file: `TestData` and `Guard` conventions |
 
 ## 10. Next steps and open items
 
-**Next: `Manager` and `Technician`**, then `Wage`.
+**Next: `Technician`**, then `Wage`.
 
-- `Manager` and `Technician` are `sealed`, derive from `Employee`, and expose a public `FinalizeTermination` that calls `FinalizeTerminationCore`. `Technician`'s also takes the open-assigned-ticket count and throws `InvalidOperationException` if it's above 0. Subtype tests cover only what each subtype adds.
-- `Manager` and `ManagerTests` are written but uncommitted. Review fixes pending: test namespace `Test` → `Tests`; `Assert.Throws<ArgumentException>` and the name `Constructor_WithEmptyHiredBy_Throws`; state-unchanged asserts in `FinalizeTermination_WhenActive_Throws`; drop `base.` in `Manager`.
-- **Then `TerminatedBy`** (decided 2026-12-09):
-  - `Guid? TerminatedBy` on `Employee`;
-  - `InitiateTermination(terminationDate, terminatedBy, today)` sets it; `CancelTermination(cancelledBy)` clears it with the date; `FinalizeTerminationCore(finalizedBy, today)` keeps it; `Rehire` clears it;
-  - one `private void CheckActor(Guid actorId)` for the two checks, used by all three;
-  - public signatures: `Manager.FinalizeTermination(finalizedBy, today)`, later `Technician.FinalizeTermination(finalizedBy, openAssignedTicketCount, today)`;
-  - tests: self and `Guid.Empty` for each of the three methods (state unchanged); `TerminatedBy` set, cleared, kept, cleared; existing calls gain the argument.
+- `Technician` is `sealed`, derives from `Employee`, and exposes `FinalizeTermination(today, finalizedBy, openAssignedTicketCount)`: it throws `InvalidOperationException` if the count is above 0, then calls `FinalizeTerminationCore`. Technician skills come in M2. `TechnicianTests` cover only what `Technician` adds and use `TestData`.
+- `Wage` will make the `Employee` constructor take an initial wage and `Rehire` take a new one.
 - `Tenant`'s inactive-guard tests wait until `Tenant` has a deactivating transition (M3).
 
 `Note.cs` (`Backend/Domain/Notes/`, untracked): `public class Note : Entity` with `WrittenBy`, `WrittenTo`, `WrittenAt`, `Text`. It has the `.ToString()` checks to remove (use `Guid.Empty`), should be `sealed` with a private EF Core constructor. **The notes model is undecided:** Mauricio proposed one `note` table where `WrittenTo` can be any entity, with access limited by `WrittenBy`/`WrittenTo`. Claude's concerns: no foreign key possible, permissions need the target's type (suggest a `TargetType` column), overlap with ticket comments and move-out reasons. If kept generic, `Note` is its own aggregate created by Application, not a collection on `User` or `Employee`, and deserves an ADR. Mauricio will build the structure first, then update the docs (Design.md still shows notes as Employee-only).
