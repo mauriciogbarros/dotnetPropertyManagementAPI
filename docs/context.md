@@ -1,4 +1,4 @@
-# Project Context (sessions 1–6, 2026-11-18 to 2026-12-08)
+# Project Context (sessions 1–7, 2026-11-18 to 2026-12-09)
 
 Condensed input for future sessions. It replaces the earlier per-session summaries, which have been deleted. Where an earlier decision was later reversed, only the current decision is recorded here. Update this file at the end of each session, keeping it to at most about a quarter of Claude's context window.
 
@@ -48,10 +48,10 @@ PropertyManagement/
   Directory.Packages.props  (central package versions)
   global.json  docker-compose.yml  .env.example  (.env is git-ignored)
   Backend/{Domain,Application,Infrastructure,Api}/<Layer>.csproj
-  Backend/Domain/Users/Employees/   (untracked, work in progress)
+  Backend/Domain/Users/Employees/   (Employee, EmploymentStatus)
   Backend/Domain/Notes/             (untracked, work in progress)
   Tests/Architecture/ArchitectureTests.csproj
-  Tests/Unit/{Domain,Application}/<Layer>Tests.csproj
+  Tests/Unit/{Domain,Application}/<Layer>Tests.csproj   (Domain: Users/, Users/Employees/)
   Tests/Integration/{Api,Infrastructure}/<Layer>Tests.csproj
   Frontend/                 (empty, added in M1)
 ```
@@ -85,13 +85,17 @@ PropertyManagement/
 | Type | Summary |
 | --- | --- |
 | `Entity` | Abstract. `public Guid Id { get; }`, set in a protected constructor with `Guid.CreateVersion7()`. Equality by Id is deferred. |
-| `User` | Abstract partial. `FirstName`, `LastName`, `PhoneNumber`, `Email` use the C# 14 `field` keyword with validating private setters (`ThrowIfNullOrWhiteSpace`; `Email` is trimmed, checked against `^[^@\s]+@[^@\s]+\.[^@\s]+$`, and the trimmed value stored). `DateOfBirth` is a plain auto-property; the rule "at least 18" (`dateOfBirth > today.AddYears(-18)` throws) lives in `private static CheckDateOfBirth(dateOfBirth, today)`. `IsActive` (set to `true` in the constructor, no initializer). `CreatedAt`/`UpdatedAt` (non-nullable `DateTimeOffset`, set **only** by a future `SaveChanges` interceptor). Constructor `(firstName, lastName, phoneNumber, email, dateOfBirth, DateOnly today)`. `UpdatePersonalInfo(DateOnly today, string? firstName = null, ..., string? email = null, DateOnly? dateOfBirth = null)`: throws `InvalidOperationException` if inactive; `null` means "leave unchanged", blank throws via the setter. `Activate()`, `Deactivate()`. There is no separate `UpdateEmail`. |
+| `User` | Abstract partial. `FirstName`, `LastName`, `PhoneNumber`, `Email` use the C# 14 `field` keyword with validating private setters (`ThrowIfNullOrWhiteSpace`; `Email` is trimmed, checked against `^[^@\s]+@[^@\s]+\.[^@\s]+$`, and the trimmed value stored). `DateOfBirth` is a plain auto-property; the rule "at least 18" (`dateOfBirth > today.AddYears(-18)` throws) lives in `private static CheckDateOfBirth(dateOfBirth, today)`. `IsActive` (set to `true` in the constructor, no initializer). `CreatedAt`/`UpdatedAt` (non-nullable `DateTimeOffset`, set **only** by a future `SaveChanges` interceptor). Constructor `(firstName, lastName, phoneNumber, email, dateOfBirth, DateOnly today)`. `UpdatePersonalInfo(DateOnly today, string? firstName = null, ..., string? email = null, DateOnly? dateOfBirth = null)`: throws `InvalidOperationException` if inactive; `null` means "leave unchanged", blank throws via the setter. `Activate()` and `Deactivate()` are **protected** (subtypes expose their own transitions); `protected CheckIsActive()` guards every update method. There is no separate `UpdateEmail`. |
 | `UserCredential` | Not an `Entity`. `UserId` is both PK and FK. `PasswordHash`, `FailedAttempts`, `LockoutEnd?`, `LastLogin?`. `MaxFailedAttempts = 3`, `LockoutDuration = 2h`. `RecordFailedLogin(now)`, `RecordSuccessfulLogin(now)` (throws while locked), `ResetPasswordHash(hash)`, `IsLockedOut(now)`. ADR 0002. |
 | `EmergencyContact` | `sealed record` value object. `Name` and `PhoneNumber` get-only, validated, then trimmed. Private constructor for EF Core. |
-| `Tenant` | `sealed`, derives from `User`. `EmergencyContact?` (optional). Constructor: the six `User` parameters plus `EmergencyContact? emergencyContact = null`. `UpdateEmergencyContact(contact)` (`ThrowIfNull`), `RemoveEmergencyContact()`. No status property. |
+| `Tenant` | `sealed`, derives from `User`. `EmergencyContact?` (optional). Constructor: the six `User` parameters plus `EmergencyContact? emergencyContact = null`. `UpdateEmergencyContact(contact)` (`ThrowIfNull`, then `CheckIsActive`), `RemoveEmergencyContact()` (`CheckIsActive`). No status property and, until M3, no way to deactivate. |
 | `Admin` | `sealed`, derives from `User`, no data of its own. Constructor with the six `User` parameters. |
+| `EmploymentStatus` | `byte` enum: `Active = 0, PendingTermination = 1, Terminated = 2`. |
+| `Employee` | Abstract, derives from `User`. `HiredBy` (`Guid`), `HireDate`, `TerminationDate?`, `Status`, `EmergencyContact` (required). Constructor: the six `User` parameters plus `(Guid hiredBy, DateOnly? hireDate, EmergencyContact emergencyContact)`. `UpdateEmergencyContact`. `InitiateTermination(terminationDate, today)`, `CancelTermination()` (clears the date), `Rehire(hireDate, hiredBy, today)` (clears the date, `Activate()`), `protected FinalizeTermination(today)` (moves a future date to today, Terminated, `Deactivate()`). Private helpers: `GetHireDate` (past throws, else `hireDate ?? today`), `CheckHiredBy`, `CheckTerminationDate`, `CheckEmploymentStatus(required)`. |
 
-**Tests** (`Tests/Unit/Domain/Users/`): `UserTests` (`file sealed class TestUser`, fixed `_today = new(2026, 12, 7)`), `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`. **80 domain and 4 architecture tests pass.**
+**Tests** (`Tests/Unit/Domain/Users/`): `UserTests`, `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`, `Employees/EmployeeTests`. All use a fixed `_today = new(2026, 12, 7)`. **113 domain and 4 architecture tests pass.**
+
+**Test doubles for abstract types** are `private sealed class`es nested in the test class (`TestUser`, `TestEmployee`), with public `Call...` wrappers for protected members (`CallActivate`, `CallDeactivate`, `CallFinalizeTermination`). A `file` class can't appear in a member signature of the public test class (CS9051), and the factory has to return the test type to reach the wrappers.
 
 ## 7. Domain and testing conventions (also in Design.md section 8)
 
@@ -103,6 +107,8 @@ PropertyManagement/
 - **EF Core constructors:** a non-public parameterless constructor with the comment `// Used by EF Core when loading from the database.`; `private` in sealed classes, `protected` in abstract ones. Non-nullable reference properties get `= null!`. A property initializer doesn't call the setter, so no validation runs on load.
 - **`= null!` vs `?`:** `= null!` for a property EF Core will fill in; `?` only when null is a real state. A nullable parameter takes `= null`.
 - **Subtype constructors must call `: base(...)`.**
+- **Check before assigning:** a method runs every check before changing any state, so a failure leaves the object unchanged.
+- **One rule, one method:** a rule used in two places (hire date, hired-by) lives in one `private` helper, so the copies can't drift apart.
 - **Value objects as parameters:** a constructor takes the value object (`EmergencyContact`), not its loose parts, so validation exists once and parameters can't be swapped.
 - **Time:** the domain never reads the clock.
   - **Calendar dates** (birth, hire, termination, "today"): `DateOnly`. Rules take a `DateOnly today`, which the Application layer computes once per request by converting `TimeProvider`'s current time to the **building's time zone** (a configuration setting).
@@ -156,21 +162,20 @@ PropertyManagement/
 | `fab391f`, `1d7a377`, `15a8dad` | `docs/context.md` added and updated; outdated files deleted |
 | `adbc97d` | Design.md: employee lifecycle, owned histories, admin rules, 18-at-signup, inactive users, building time zone; ADR 0003 |
 | `05dcfa3` | `User`, `Tenant`, `Admin` take `DateOnly today`; validation in setters; partial `UpdatePersonalInfo`; boundary tests |
-| (session 6 end) | Design.md: `hired_by`/`changed_by` to `user`, termination date rules; ADR 0003 update note; this file |
+| `f911697` | Design.md: `hired_by`/`changed_by` to `user`, termination date rules; ADR 0003 update note; this file |
+| `8f6c9f4` | `Activate`/`Deactivate` protected; `CheckIsActive`; Tenant inactive guards; `UserTests` wrappers |
+| `b8d2e9c` | `Employee`, `EmploymentStatus` and `EmployeeTests` (33 tests) |
+| (session 7 end) | Design.md: protected activation decision; this file |
 
 ## 10. Next steps and open items
 
-**Next: finish `Employee`**, then `Manager` and `Technician`, then `Wage`.
+**Next: `Manager` and `Technician`**, then `Wage`.
 
-State at the end of session 6 (2026-12-08), all untracked:
+- `Manager` and `Technician` are `sealed`, derive from `Employee`, and expose a public `FinalizeTermination` that calls the protected one. `Technician`'s also takes the open-assigned-ticket count and throws `InvalidOperationException` if it's above 0. Subtype tests cover only what each subtype adds.
+- Leftover: the message in `User.CheckIsActive` reads "Cannot update of an inactive user" (stray "of").
+- `Tenant`'s inactive-guard tests wait until `Tenant` has a deactivating transition (M3).
 
-- `Employee.cs` has `Guid HiredBy` (with a `= Guid.Empty` initializer, unnecessary), `HireDate`, `TerminationDate?`, `Status`, `EmergencyContact` (`= null!`), and a constructor taking `(..., DateOnly today, Guid hiredBy, DateOnly? hireDate, EmergencyContact? emergencyContact)` with `ThrowIfNull(emergencyContact)`. Still to do in the constructor:
-  - make the `emergencyContact` parameter non-nullable (`EmergencyContact`, still guarded with `ThrowIfNull`);
-  - check `hiredBy == Guid.Empty`;
-  - the hire-date rule. The last reviewed version had three bugs (a future date replaced by today; today and past dates left `HireDate` at `0001-01-01`). Correct rule: a past date throws, otherwise `HireDate = hireDate ?? today`, in a `private static` check method shared with `Rehire`;
-  - the EF Core constructor comment should follow the convention.
-- **Mauricio starts with the constructor tests** (`EmployeeTests` with a `file sealed class TestEmployee`): valid data (status Active, termination date null); null hire date gives today; exactly today stored; future date stored; yesterday throws; `Guid.Empty` throws; null emergency contact throws; one valid and one invalid delegation to `User`. Then the transitions, one at a time, with tests (including both `InitiateTermination` date checks separately, and finalising early versus after the date).
-- `Note.cs` (`Backend/Domain/Notes/`, untracked): `public class Note : Entity` with `WrittenBy`, `WrittenTo`, `WrittenAt`, `Text`. It has the `.ToString()` checks to remove (use `Guid.Empty`), should be `sealed` with a private EF Core constructor. **The notes model is undecided:** Mauricio proposed one `note` table where `WrittenTo` can be any entity, with access limited by `WrittenBy`/`WrittenTo`. Claude's concerns: no foreign key possible, permissions need the target's type (suggest a `TargetType` column), overlap with ticket comments and move-out reasons. If kept generic, `Note` is its own aggregate created by Application, not a collection on `User` or `Employee`, and deserves an ADR. Mauricio will build the structure first, then update the docs (Design.md still shows notes as Employee-only).
+`Note.cs` (`Backend/Domain/Notes/`, untracked): `public class Note : Entity` with `WrittenBy`, `WrittenTo`, `WrittenAt`, `Text`. It has the `.ToString()` checks to remove (use `Guid.Empty`), should be `sealed` with a private EF Core constructor. **The notes model is undecided:** Mauricio proposed one `note` table where `WrittenTo` can be any entity, with access limited by `WrittenBy`/`WrittenTo`. Claude's concerns: no foreign key possible, permissions need the target's type (suggest a `TargetType` column), overlap with ticket comments and move-out reasons. If kept generic, `Note` is its own aggregate created by Application, not a collection on `User` or `Employee`, and deserves an ADR. Mauricio will build the structure first, then update the docs (Design.md still shows notes as Employee-only).
 
 **Rest of M1 Week 2:** EF Core mappings (TPT, credentials table, `citext` unique email, `EmergencyContact` as a complex or owned type, the tenant check constraint, owned wage history), the first migration, the `SaveChanges` interceptor for `CreatedAt`/`UpdatedAt`, and Testcontainers persistence tests.
 
