@@ -138,15 +138,19 @@ PropertyManagement/
   - **An inactive user cannot be updated.** Reactivation comes first (a new lease for a tenant, rehire for an employee).
   - `UserCredential` is a separate domain entity that owns the lockout policy (ADR 0002).
 - **Tenant:** no status column. Optional emergency contact (check constraint: name and phone both set or both null). The unit comes from the lease.
-- **Admin:** a single admin. Keeps creating, viewing, editing and deactivating manager accounts, changing any account's email, and unit structure. In practice it creates only the first manager at installation, or a new manager as a recovery when none is left. It sets that manager's initial wage, its only wage action, and never sees wage history. It cleans up pre-installation employee data (for example past termination dates) during installation.
+- **Admin:** exactly one admin, **never deactivated**. Creates, views, edits, **terminates and rehires** manager accounts (deactivating a manager = terminating them); keeps changing any account's email, and unit structure. In practice it creates only the first manager at installation, or a new manager as a recovery when none is left. It sets a manager's wage when creating or rehiring them, its only wage action, and never sees wage history. It cleans up pre-installation employee data (for example past termination dates) during installation.
 - **Employee:**
   - hire date (**today or later**, at hire and rehire; existing staff at installation get the installation date), `hired_by`, termination date, `EmploymentStatus` (`Active = 0, PendingTermination = 1, Terminated = 2`, `byte`-backed enum, stored as a string later), **required** emergency contact;
   - **`hired_by` is a non-nullable `Guid`, a foreign key to `user`**: a manager, or the admin for manager accounts. The Application layer enforces who may hire;
-  - owns its **wage history** (ADR 0003, see below); created with an initial wage;
+  - owns its **wage history** (ADR 0003, see below); created with an initial wage, and rehire sets a new one;
   - **notes** about an employee are an append-only journal (author, time, text), added only by managers. The notes model is still being designed (see section 10);
   - **termination** (same state machine for managers and technicians): `InitiateTermination(terminationDate, today)` Active → PendingTermination, termination date required, today or later and not before `HireDate`; `CancelTermination()` PendingTermination → Active, clears the date; `FinaliseTermination(today)` PendingTermination → Terminated and `Deactivate()`. Finalising early (termination date after today) moves the termination date to today; a date already passed stays unchanged. **Technician** finalisation also takes the open-assigned-ticket count (from the Application layer) and throws if it's above 0; the manager reassigns the tickets first, becoming `created_by`. A protected method in `Employee` does the shared finalising;
   - **rehire** reuses the account: `Rehire(hireDate, hiredBy, today)` Terminated → Active, new hire date and `hired_by`, clears the termination date, `Activate()`. The previous period is recorded as a note. Personal-data updates are a separate step after rehire;
   - wrong-status calls throw `InvalidOperationException`; each transition needs a test from an allowed status and one from a wrong status.
+  - **who terminates (Application layer checks):** a manager terminates other employees, managers included, never themselves; the admin terminates manager accounts. Terminating the last active manager is allowed (the admin creates or rehires one if needed);
+  - **rehire** by a manager, or by the admin for manager accounts; **rehire sets a new wage** (so `Rehire` will take a wage once `Wage` exists);
+  - **notes:** managers write notes about other employees, never themselves; every employee can read the notes about themselves;
+  - **deactivation:** tenants by a manager (M3); employees only through termination; the admin never.
 - **Wage and rate histories (ADR 0003, with a 2026-12-08 update note):** value objects owned by `Employee` (`Wage`) and `Unit` (`Rate`), `sealed record`s with no id of their own. Key `(owner id, effective_from)`, the owner id as a shadow foreign key via `OwnsMany`. `EffectiveTo` stored, `null` for the current entry; adding an entry closes the previous one (replaced with a new instance) and its `EffectiveFrom` must be later than the latest. `Wage.ChangedBy` and `Rate.ChangedBy` are non-nullable `Guid`s; `changed_by` on wages is a foreign key to `user`. This is an exception to the "every history is its own entity" rule in Design.md section 8, to be reviewed as the model evolves. To verify with Testcontainers: replacing an owned entry with the same key in one `SaveChanges`.
 - **Bootstrapping:** an EF Core seeder creates one admin from environment variables if none exists.
 - **Other decisions recorded in Design.md:** JWT in HttpOnly cookies (30-minute access, 7-day refresh rotated on use); Problem Details for errors; Serilog; no API versioning; Docker for the database only until M6; leases only Active or Ended, renewal by extending the end date, no overlaps; `can_request_move_out` on Lease; ticket workflow Open → In Progress → Work Done → Resolved → Closed (final, every status change needs a comment); append-only `ticket_event`; charges and payments with derived states, voiding by managers only.
@@ -165,14 +169,15 @@ PropertyManagement/
 | `f911697` | Design.md: `hired_by`/`changed_by` to `user`, termination date rules; ADR 0003 update note; this file |
 | `8f6c9f4` | `Activate`/`Deactivate` protected; `CheckIsActive`; Tenant inactive guards; `UserTests` wrappers |
 | `b8d2e9c` | `Employee`, `EmploymentStatus` and `EmployeeTests` (33 tests) |
-| (session 7 end) | Design.md: protected activation decision; this file |
+| `76ba66c` | Design.md: protected activation decision; this file |
+| `3d1bd4b` | Message wording in `User` and `Employee` |
+| (session 7) | Design.md: manager termination, admin and notes rules; this file |
 
 ## 10. Next steps and open items
 
 **Next: `Manager` and `Technician`**, then `Wage`.
 
 - `Manager` and `Technician` are `sealed`, derive from `Employee`, and expose a public `FinalizeTermination` that calls the protected one. `Technician`'s also takes the open-assigned-ticket count and throws `InvalidOperationException` if it's above 0. Subtype tests cover only what each subtype adds.
-- Leftover: the message in `User.CheckIsActive` reads "Cannot update of an inactive user" (stray "of").
 - `Tenant`'s inactive-guard tests wait until `Tenant` has a deactivating transition (M3).
 
 `Note.cs` (`Backend/Domain/Notes/`, untracked): `public class Note : Entity` with `WrittenBy`, `WrittenTo`, `WrittenAt`, `Text`. It has the `.ToString()` checks to remove (use `Guid.Empty`), should be `sealed` with a private EF Core constructor. **The notes model is undecided:** Mauricio proposed one `note` table where `WrittenTo` can be any entity, with access limited by `WrittenBy`/`WrittenTo`. Claude's concerns: no foreign key possible, permissions need the target's type (suggest a `TargetType` column), overlap with ticket comments and move-out reasons. If kept generic, `Note` is its own aggregate created by Application, not a collection on `User` or `Employee`, and deserves an ADR. Mauricio will build the structure first, then update the docs (Design.md still shows notes as Employee-only).
