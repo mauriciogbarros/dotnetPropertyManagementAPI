@@ -3,6 +3,7 @@ namespace PropertyManagement.Backend.Domain.Users.Employees;
 public abstract class Employee : User
 {
   public Guid HiredBy { get; private set; }
+  public Guid? TerminatedBy { get; private set; }
   public DateOnly HireDate { get; private set; }
   public DateOnly? TerminationDate { get; private set; }
   public EmploymentStatus Status { get; private set; }
@@ -39,34 +40,46 @@ public abstract class Employee : User
     EmergencyContact = emergencyContact;
   }
 
-  public void InitiateTermination(DateOnly terminationDate, DateOnly today)
+  public void InitiateTermination
+  (
+    DateOnly terminationDate,
+    DateOnly today,
+    Guid initiatedBy
+  )
   {
-    CheckEmploymentStatus(EmploymentStatus.Active);
     CheckTerminationDate(terminationDate, today);
+    CheckActorId(initiatedBy);
+    CheckEmploymentStatus(EmploymentStatus.Active);
     Status = EmploymentStatus.PendingTermination;
     TerminationDate = terminationDate;
+    TerminatedBy = initiatedBy;
   }
 
-  public void CancelTermination()
+  public void CancelTermination(Guid cancelledBy)
   {
+    CheckActorId(cancelledBy);
     CheckEmploymentStatus(EmploymentStatus.PendingTermination);
     Status = EmploymentStatus.Active;
     TerminationDate = null;
+    TerminatedBy = null;
   }
 
   public void Rehire(DateOnly hireDate, Guid hiredBy, DateOnly today)
   {
-    CheckEmploymentStatus(EmploymentStatus.Terminated);
     CheckHiredBy(hiredBy);
-    HireDate = GetHireDate(hireDate, today);
+    DateOnly newHireDate = GetHireDate(hireDate, today);
+    CheckEmploymentStatus(EmploymentStatus.Terminated);
+    HireDate = newHireDate;
     HiredBy = hiredBy;
     Status = EmploymentStatus.Active;
     Activate();
     TerminationDate = null;
+    TerminatedBy = null;
   }
 
-  protected void FinalizeTermination(DateOnly today)
+  protected void FinalizeTerminationCore(DateOnly today, Guid finalizedBy)
   {
+    CheckActorId(finalizedBy);
     CheckEmploymentStatus(EmploymentStatus.PendingTermination);
     if (TerminationDate > today) TerminationDate = today;
     Status = EmploymentStatus.Terminated;
@@ -118,5 +131,24 @@ public abstract class Employee : User
       "Termination date cannot be before hire date.",
       nameof(terminationDate)
     );
+  }
+
+  private void CheckActorId(Guid actorId)
+  {
+    if (actorId == Guid.Empty)
+    {
+      throw new ArgumentException
+      (
+        "Employment status change requires an actor id.",
+        nameof(actorId)
+      );
+    }
+    if (actorId == Id)
+    {
+      throw new InvalidOperationException
+      (
+        "An employee cannot change their own employment status."
+      );
+    }
   }
 }
