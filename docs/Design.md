@@ -109,7 +109,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 | **User** | The base record for every person with an account. | First name, last name, date of birth, phone number, email, active flag, created and updated timestamps. Email is the login identifier and is unique (case-insensitive). Every user is at least 18 when the account is created. An inactive user's data cannot be changed. Subtypes are Tenant, Employee, and Admin. |
 | **UserCredential** | Holds the secrets and login state of a user. | Password hash, failed-attempt count, lockout end, last login. Kept apart from `User` so the domain model has no authentication concerns. Owns the lockout policy (see [ADR 0002](adr/0002-user-credentials-in-domain.md)). |
 | **Tenant** | A person who rents a private unit. | Optional emergency contact (name and phone, set together). No status of its own: whether the account can log in comes from the user's active flag, and whether they currently rent comes from their lease. Which unit they occupy comes from their lease, never from a column on the tenant. |
-| **Employee** (abstract) | A staff member. | Hire date (today or later), who hired them (a manager, or the admin for manager accounts), termination date (today or later and not before the hire date, set when termination is initiated), employment status, required emergency contact (name and phone). Owns its wage history. Notes about an employee are an append-only journal (author, time, text) that only managers can add to, never about themselves, for example to record a previous employment period on rehire. Employees can read the notes about themselves. Subtypes are Manager and Technician. |
+| **Employee** (abstract) | A staff member. | Hire date (today or later), who hired them (a manager, or the admin for manager accounts), termination date (today or later and not before the hire date, set when termination is initiated), who initiated the termination (a manager, or the admin for manager accounts), employment status, required emergency contact (name and phone). Owns its wage history. Notes about an employee are an append-only journal (author, time, text) that only managers can add to, never about themselves, for example to record a previous employment period on rehire. Employees can read the notes about themselves. Subtypes are Manager and Technician. |
 | **Manager** | An employee with operational authority over the building. | No extra data. The role determines what they can see and do (section 6). |
 | **Technician** | An employee who performs maintenance work. | Skills, assigned tickets, time entries. |
 | **Admin** | A user type for structural and system administration. | No extra data. Exactly one exists, and it is never deactivated. Can view, edit, terminate, and rehire manager accounts. Has no access to tickets, leases, payments, or wages (a boundary that may be revisited later). The one exception: an admin sets a manager's wage when creating or rehiring them. |
@@ -148,7 +148,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 
 ## 4. Entity-relationship diagram
 
-The diagram is split into three parts to stay readable. Subtype tables (Tenant, Employee, Manager, Technician, Admin) use their parent's primary key, which is how table-per-type inheritance maps to the database. Entities that appear with only a key are **stubs** repeated from another part so you can see how the parts connect. Several `changed_by`, `reviewed_by`, and `recorded_by` columns point to managers. The exceptions are `employee.hired_by` and `wage_history.changed_by`, which point to `user` because the admin can also hire or rehire a manager and set their wage.
+The diagram is split into three parts to stay readable. Subtype tables (Tenant, Employee, Manager, Technician, Admin) use their parent's primary key, which is how table-per-type inheritance maps to the database. Entities that appear with only a key are **stubs** repeated from another part so you can see how the parts connect. Several `changed_by`, `reviewed_by`, and `recorded_by` columns point to managers. The exceptions are `employee.hired_by`, `employee.terminated_by`, and `wage_history.changed_by`, which point to `user` because the admin can also hire, terminate, or rehire a manager and set their wage.
 
 ### 4.1 People and access
 
@@ -159,6 +159,7 @@ erDiagram
   USER ||--o| EMPLOYEE : "may be"
   USER ||--o| ADMIN : "may be"
   USER ||--o{ EMPLOYEE : hires
+  USER |o--o{ EMPLOYEE : terminates
   EMPLOYEE ||--o| MANAGER : "may be"
   EMPLOYEE ||--o| TECHNICIAN : "may be"
   EMPLOYEE ||--o{ WAGE_HISTORY : "paid under"
@@ -194,6 +195,7 @@ erDiagram
     date hire_date
     uuid hired_by FK "a manager, or the admin"
     date termination_date
+    uuid terminated_by FK "who initiated the termination, set with termination_date"
     string employment_status
     string emergency_contact_name "required"
     string emergency_contact_phone "required"
@@ -419,6 +421,7 @@ erDiagram
   - No overlapping effective-date ranges per employee in `wage_history`, and per unit in `unit_rate_history`.
   - Case-insensitive unique email (`citext` or a unique index on the lowercased value).
   - Check constraint on `tenant` so the emergency contact name and phone are either both set or both null.
+  - Check constraint on `employee` so `termination_date` and `terminated_by` are either both set or both null.
 - **Concurrency token** on `maintenance_ticket` using PostgreSQL's `xmin` system column, which is why it is not drawn.
 - **Conventions in the diagram:** UUID keys, UTC `timestamptz`, `numeric` for money.
 - **Time entry** is part of the design and the diagram, but its table is created with the financial milestone.
@@ -615,10 +618,10 @@ stateDiagram-v2
 #### Termination workflow rules
 
 - The same workflow applies to managers and technicians. Every termination goes through PendingTermination.
-- A manager initiates, cancels, and finalises terminations of other employees, managers included, but never their own. The admin can do the same for manager accounts. The Application layer checks that the target is not the current user.
+- A manager initiates, cancels, and finalises terminations of other employees, managers included, but never their own. The admin can do the same for manager accounts. Each of the three steps receives the id of the person acting, and the domain (`Employee`) refuses it when it is the employee's own id. The role rules (the admin acts on manager accounts only, technicians terminate no one) stay in the Application layer.
 - Terminating the last active manager is allowed. If the business needs a manager again, the admin creates or rehires one.
-- A manager initiates termination by recording a `termination_date`, which is required and must be today or later, and not before the employee's `hire_date` (an employee hired to start in the future cannot be terminated before they start). The employee's `employment_status` becomes PendingTermination.
-- While PendingTermination, the manager can cancel the termination: `employment_status` returns to Active and `termination_date` is cleared.
+- A manager initiates termination by recording a `termination_date`, which is required and must be today or later, and not before the employee's `hire_date` (an employee hired to start in the future cannot be terminated before they start). Who initiated it is recorded in `terminated_by`. The employee's `employment_status` becomes PendingTermination.
+- While PendingTermination, the manager can cancel the termination: `employment_status` returns to Active, and `termination_date` and `terminated_by` are cleared.
 - A **technician's** termination can only be finalised when they have **no open assigned tickets**. The manager must reassign every open ticket first, and becomes the new `created_by` on those tickets. The Application layer counts the open tickets and passes the count to the domain, which enforces the rule. Managers have no assigned tickets, so this check does not apply to them.
 - Termination can be finalised before the termination date arrives (early termination). In that case `termination_date` is set to the day of finalisation, so the recorded date matches the day the employee actually stopped.
 - When termination is finalised, `employment_status` is set to Terminated, `is_active` is set to false, and the account cannot log in.
@@ -629,10 +632,10 @@ stateDiagram-v2
 
 - A terminated employee who returns is **rehired on the same account**. No new user record is created, which also keeps the email unique.
 - A manager can rehire any terminated employee. The admin can rehire manager accounts, and is then recorded as `hired_by`.
-- Rehire sets `employment_status` back to Active, records the new `hire_date` (today or later) and who rehired them, clears `termination_date`, and sets `is_active` to true.
+- Rehire sets `employment_status` back to Active, records the new `hire_date` (today or later) and who rehired them, clears `termination_date` and `terminated_by`, and sets `is_active` to true.
 - Rehire sets a new wage, as onboarding does. Its `changed_by` is whoever rehires: a manager, or the admin for manager accounts.
 - Rehire changes only employment data. If personal data needs updating, that is a separate step after rehire, once the account is active again.
-- The previous hire and termination dates are overwritten. The manager records the previous employment period by adding a note about the employee.
+- The previous hire and termination dates, and who terminated the employee, are overwritten. The manager records the previous employment period by adding a note about the employee.
 - Only managers can add notes about an employee, and never about themselves. Every employee, manager or technician, can read the notes about themselves. Notes are never edited or deleted. A mistake is corrected with a new note.
 
 ---
@@ -742,7 +745,8 @@ Former tenants keep **read-only** access to their own payment and ticket history
 | Wage and rate histories are append-only and never overlap. Adding a new entry closes the previous one. | Domain (`Employee`, `Unit`) and database |
 | An employee's hire date, at hire and at rehire, is today or later, in the building's time zone. | Domain (`Employee`) |
 | Termination follows section 5.6: Active → PendingTermination → Terminated, cancellable while pending. The termination date is required, today or later, and not before the hire date. Finalising early moves the termination date to that day. A technician's termination is finalised only with no open assigned tickets. | Domain (`Employee`, `Technician`; the open-ticket count is supplied by the Application layer) |
-| A manager cannot terminate themselves. The admin terminates and rehires manager accounts only. | Application service |
+| No employee initiates, cancels, or finalises their own termination. The person acting is recorded as `terminated_by` at initiation. | Domain (`Employee`; the actor's id is supplied by the Application layer) |
+| The admin terminates and rehires manager accounts only. Technicians terminate no one. | Application service |
 | Rehire sets a new wage. | Domain (`Employee`) |
 | There is exactly one admin, and it is never deactivated. | Seeder, Application service, and domain (`Admin` has no deactivating transition) |
 | Email is unique, case-insensitive. | Database |
@@ -832,7 +836,8 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - Every termination, of a manager or a technician, goes through PendingTermination and can be cancelled while pending. One state machine for all employees keeps the domain simple.
 - A technician's termination cannot be finalised while they have open assigned tickets. The manager handling the termination must reassign all open tickets first, becoming the new `created_by` on each. A `Technician` does not hold its tickets (they are a separate aggregate), so the Application layer counts them and passes the count to the domain method, which enforces the rule.
 - Tenant reactivation requires a new active lease. Employee reactivation happens only through rehire.
-- Managers terminate other employees, managers included, but never themselves. The admin terminates and rehires manager accounts, so a manager can be removed even if no other manager exists.
+- Managers terminate other employees, managers included, but never themselves. The self-termination rule is enforced in the domain: initiate, cancel, and finalise each take the id of the person acting, and `Employee` refuses its own id (`InvalidOperationException`; an empty id is an `ArgumentException`). The rule concerns the employee's own identity, which the domain already knows, so it is an invariant of `Employee` and cannot be forgotten in one of three use cases. Role rules stay in the Application layer, because an id alone does not say whether it belongs to a manager or the admin.
+- `terminated_by` records who initiated the termination, the moment of the decision, set together with `termination_date`. Finalising keeps it; cancelling and rehire clear it. Who finalised or cancelled is left to a future audit log or a note. The admin terminates and rehires manager accounts, so a manager can be removed even if no other manager exists.
 - Terminating the last active manager is allowed. The admin creates or rehires a manager when the business needs one, so the system never has to block a termination to stay manageable.
 - Rehire sets a new wage, like onboarding. The admin's one wage action therefore covers both creating and rehiring a manager.
 - Managers cannot write notes about themselves but can read them, as technicians can read theirs. Notes are about the employee, so the employee may see them; writing about yourself would defeat their purpose as a manager's record.
