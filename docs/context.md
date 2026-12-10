@@ -25,7 +25,7 @@ Condensed input for future sessions. It replaces the earlier per-session summari
 - **Stack:** .NET 10 (SDK pinned to `10.0.402`), ASP.NET Core, EF Core with PostgreSQL 18.7, and a minimal Blazor WebAssembly frontend. xUnit for tests, NetArchTest for architecture tests, Testcontainers planned.
 - **Key docs:**
   - `docs/Design.md`: entities, ER diagrams (the only source for them), workflows, permission matrix, business rules, the **decision log (section 8)**, and future improvements (section 9);
-  - `docs/Plan.md`: milestones and layout (wage history is planned for M2 Week 6, labor cost for M5 Week 16);
+  - `docs/Plan.md`: milestones and layout (the `Wage` type and mapping moved to M1 Week 2, wage-change endpoints stay in M2 Week 6, labor cost for M5 Week 16);
   - `docs/adr/`: ADRs 0001–0003;
   - `docs/context.md`: this file.
 - **Milestones:** M0 foundations (done); **M1 identity and accounts (weeks 2–4, in progress)**; M2 building structure; M3 leasing; M4 maintenance tickets; M5 financial milestone; M6 hardening and release.
@@ -196,7 +196,7 @@ PropertyManagement/
 - `Wage` will make the `Employee` constructor take an initial wage and `Rehire` take a new one.
 - `Tenant`'s inactive-guard tests wait until `Tenant` has a deactivating transition (M3).
 
-`Note.cs` (`Backend/Domain/Notes/`, untracked): `public class Note : Entity` with `WrittenBy`, `WrittenTo`, `WrittenAt`, `Text`. It has the `.ToString()` checks to remove (use `Guid.Empty`), should be `sealed` with a private EF Core constructor. **The notes model is undecided:** Mauricio proposed one `note` table where `WrittenTo` can be any entity, with access limited by `WrittenBy`/`WrittenTo`. Claude's concerns: no foreign key possible, permissions need the target's type (suggest a `TargetType` column), overlap with ticket comments and move-out reasons. If kept generic, `Note` is its own aggregate created by Application, not a collection on `User` or `Employee`, and deserves an ADR. Mauricio will build the structure first, then update the docs (Design.md still shows notes as Employee-only).
+**Notes are deferred** (not needed for M1); the draft `Note.cs` was deleted. **The notes model is undecided:** Mauricio proposed one `note` table where `WrittenTo` can be any entity, with access limited by `WrittenBy`/`WrittenTo`. Claude's concerns: no foreign key possible, permissions need the target's type (suggest a `TargetType` column), overlap with ticket comments and move-out reasons. If kept generic, `Note` is its own aggregate created by Application, not a collection on `User` or `Employee`, and deserves an ADR. Revisit before notes are built (Design.md still shows notes as Employee-only).
 
 **Rest of M1 Week 2:** EF Core mappings (TPT, credentials table, `citext` unique email, `EmergencyContact` as a complex or owned type, the tenant check constraint, owned wage history), the first migration, the `SaveChanges` interceptor for `CreatedAt`/`UpdatedAt`, and Testcontainers persistence tests.
 

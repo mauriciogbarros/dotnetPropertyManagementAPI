@@ -142,16 +142,16 @@ Built in thin slices after each backend milestone. The API client is generated f
 
 ### M1: Identity and accounts (Weeks 2 to 4)
 
-- **Week 2:** User hierarchy in the domain (Tenant, Employee, Manager, Technician, Admin). EF mappings with table-per-type, the credentials table, and case-insensitive unique email. First migration. Testcontainers setup and persistence tests.
+- **Week 2:** User hierarchy in the domain (Tenant, Employee, Manager, Technician, Admin) and the `Wage` value object (an employee is hired with an initial wage and rehired with a new one, ADR 0003). EF mappings with table-per-type, the credentials table, case-insensitive unique email, and the owned wage history. First migration. Testcontainers setup and persistence tests.
 - **Week 3:** Login use case, password hashing, JWT issuance (HttpOnly cookies, 30-minute access token, 7-day refresh token rotated on use), role claims, authorization skeleton. FluentValidation, Problem Details, global exception handling, Serilog, OpenAPI with a UI. EF Core data seeder for the first admin account (credentials from environment variables, already listed in `.env.example`).
-- **Week 4:** Account endpoints: create, view, edit (name, phone, date of birth), deactivate, reactivate, and change email (with an email sender abstraction that logs in development). Audit fields through a `SaveChanges` interceptor. API tests for the account rows of the permission matrix. Login and accounts screens (Blazor).
+- **Week 4:** Account endpoints: create (employees with their initial wage), view, edit (name, phone, date of birth), deactivate, reactivate, and change email (with an email sender abstraction that logs in development). Audit fields through a `SaveChanges` interceptor. API tests for the account rows of the permission matrix. Login and accounts screens (Blazor).
 
 **Done when:** the admin creates a manager, who creates a tenant and a technician, and you can log in as each.
 
 ### M2: Building structure (Weeks 5 and 6)
 
 - **Week 5:** Unit aggregate (types, nullable-field rules, status), rate history, check constraints, unit endpoints, units screen (Blazor). Decommissioning rules that depend on leases and tickets are completed in later milestones.
-- **Week 6:** Appliances, skills and technician skills, wage history and its permissions (technicians see their own, managers see all).
+- **Week 6:** Appliances, skills and technician skills, wage changes and wage history endpoints with their permissions (technicians see their own, managers see all). The `Wage` type and its mapping were built in M1 Week 2.
 
 **Done when:** the right roles can manage units, appliances, skills, and wages.
 
