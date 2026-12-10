@@ -24,5 +24,7 @@ internal static class TestData
 
   public static readonly Guid HiredBy = Guid.CreateVersion7();
   public static readonly Guid ActorId = Guid.CreateVersion7();
+  public static readonly Guid OtherActorId = Guid.CreateVersion7();
   public static readonly DateOnly TerminationDate = Today.AddDays(14);
+  public static readonly DateOnly RehireDate = Today.AddDays(30);
 }
