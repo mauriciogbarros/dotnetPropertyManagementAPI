@@ -149,7 +149,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 
 ## 4. Entity-relationship diagram
 
-The diagram is split into three parts to stay readable. Subtype tables (Tenant, Employee, Manager, Technician, Admin) use their parent's primary key, which is how table-per-type inheritance maps to the database. Entities that appear with only a key are **stubs** repeated from another part so you can see how the parts connect. Several `changed_by`, `reviewed_by`, and `recorded_by` columns point to managers. The exceptions are `employee.hired_by`, `employee.terminated_by`, `wage_history.changed_by`, and `employee_note.written_by`, which point to `user` because the admin can also hire, terminate, or rehire a manager, set their wage, and write the note for a manager's wage change.
+The diagram is split into three parts to stay readable. Subtype tables (Tenant, Employee, Manager, Technician, Admin) use their parent's primary key, which is how table-per-type inheritance maps to the database. Entities that appear with only a key are **stubs** repeated from another part so you can see how the parts connect. Several `set_by`, `reviewed_by`, and `recorded_by` columns point to managers. The exceptions are `employee.hired_by`, `employee.terminated_by`, `wage_history.set_by`, and `employee_note.written_by`, which point to `user` because the admin can also hire, terminate, or rehire a manager, set their wage, and write the note for a manager's wage change.
 
 ### 4.1 People and access
 
@@ -218,7 +218,7 @@ erDiagram
     date effective_from PK
     date effective_to "empty for the current wage"
     decimal hourly_wage
-    uuid changed_by FK "a manager, or the admin"
+    uuid set_by FK "a manager, or the admin"
     uuid note_id FK "required for a change; empty at hire and rehire"
   }
   EMPLOYEE_NOTE {
@@ -274,7 +274,7 @@ erDiagram
     date effective_from PK
     date effective_to "empty for the current rate"
     decimal monthly_rate
-    uuid changed_by FK
+    uuid set_by FK
   }
   APPLIANCE {
     uuid id PK
@@ -613,7 +613,7 @@ stateDiagram-v2
 
 #### Onboarding
 
-1. A manager (or admin, for manager accounts) creates the employee account with personal details, hire date, and initial wage. The hire date is today or later, in the building's time zone. Who hired the employee is recorded in `hired_by`: a manager, or the admin when it creates a manager account (the first manager at installation, or a recovery when no manager is left). Setting a manager's wage when creating or rehiring them is the only wage action an admin can take, and the admin is recorded as its `changed_by`.
+1. A manager (or admin, for manager accounts) creates the employee account with personal details, hire date, and initial wage. The hire date is today or later, in the building's time zone. Who hired the employee is recorded in `hired_by`: a manager, or the admin when it creates a manager account (the first manager at installation, or a recovery when no manager is left). The admin sets a manager's wage when creating or rehiring them, and is recorded as its `set_by`. Its only other wage action is changing a manager's wage when no other active manager exists.
 2. For a **technician**, the manager assigns the relevant skills. At least one skill is required before the technician can be assigned to a ticket.
 3. The account is Active and the employee can log in.
 
@@ -649,7 +649,7 @@ stateDiagram-v2
 - A terminated employee who returns is **rehired on the same account**. No new user record is created, which also keeps the email unique.
 - A manager can rehire any terminated employee. The admin can rehire manager accounts, and is then recorded as `hired_by`.
 - Rehire sets `employment_status` back to Active, records the new `hire_date` (today or later) and who rehired them, clears `termination_date` and `terminated_by`, and sets `is_active` to true.
-- Rehire sets a new wage, as onboarding does. Its `changed_by` is whoever rehires: a manager, or the admin for manager accounts. The new hire date must be after the previous termination date, so the old and new wage periods never share a day.
+- Rehire sets a new wage, as onboarding does. Its `set_by` is whoever rehires: a manager, or the admin for manager accounts. The new hire date must be after the previous termination date, so the old and new wage periods never share a day.
 - Rehire changes only employment data. If personal data needs updating, that is a separate step after rehire, once the account is active again.
 - The previous hire and termination dates, and who terminated the employee, are overwritten. The manager records the previous employment period by adding a note about the employee.
 - Only managers can add notes about an employee, and never about themselves. The one exception is the admin, which writes the note for a manager's wage change when no other active manager exists. Every employee, manager or technician, can read the notes about themselves. Notes are never edited or deleted. A mistake is corrected with a new note.
@@ -858,7 +858,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - The previous employment period is overwritten on rehire. Managers record it by adding a note about the employee. Notes are an append-only journal (author, time, text) that only managers can add to.
 - The hire date, at hire and at rehire, is today or later. Staff already employed when the system is installed get the installation date as their hire date.
 - Employee records who hired them (`hired_by`, a foreign key to `user`). It is always set: a manager, or the admin when it creates a manager account (the first manager at installation, or a recovery when no manager is left). Rehire overwrites it, like the hire date.
-- `changed_by` on a wage is also a foreign key to `user`, so the admin is recorded when it sets a manager's wage at creation or rehire. The database does not guarantee that these ids belong to a manager or the admin; the Application layer enforces who may hire and set wages.
+- `set_by` on a wage is also a foreign key to `user`, so the admin is recorded when it sets a manager's wage at creation or rehire. The database does not guarantee that these ids belong to a manager or the admin; the Application layer enforces who may hire and set wages.
 - A terminated employee's time entries, wage history, and ticket history remain visible to managers.
 - Every termination, of a manager or a technician, goes through PendingTermination and can be cancelled while pending. One state machine for all employees keeps the domain simple.
 - A technician's termination cannot be finalised while they have unresolved assigned tickets (Open, In Progress, or Work Done). Resolved counts as finished for the technician, while the manager stays in the loop by closing it. A `Technician` does not hold its tickets (they are a separate aggregate), so the Application layer counts them and passes the count to the domain method, which enforces the rule.

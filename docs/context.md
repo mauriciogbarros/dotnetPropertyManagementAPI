@@ -52,7 +52,7 @@ PropertyManagement/
   Backend/Domain/Users/Employees/   (Employee, EmploymentStatus, Manager)
   Backend/Domain/Notes/             (untracked, work in progress)
   Tests/Architecture/ArchitectureTests.csproj
-  Tests/Unit/{Domain,Application}/<Layer>Tests.csproj   (Domain: TestData.cs, Users/, Users/Employees/)
+  Tests/Unit/{Domain,Application}/<Layer>Tests.csproj   (Domain: UserTestData.cs, Users/, Users/Employees/)
   Tests/Integration/{Api,Infrastructure}/<Layer>Tests.csproj
   Frontend/                 (empty, added in M1)
 ```
@@ -97,7 +97,7 @@ PropertyManagement/
 | `Technician` | `sealed`, derives from `Employee`, no data of its own yet (skills in M2). `FinalizeTermination(today, finalizedBy, unresolvedAssignedTicketCount)`: a negative count throws `ArgumentOutOfRangeException` (`ThrowIfNegative`), above 0 throws `InvalidOperationException`, then `FinalizeTerminationCore`. `IsAssignable => Status == Active` (not `IsActive`: pending termination is still active but not assignable). |
 | `Guard` | `internal static` in `Backend/Domain`. `ThrowIfEmpty(Guid value)` throws `ArgumentException`; the parameter name comes from `[CallerArgumentExpression]`. |
 
-**Tests** (`Tests/Unit/Domain/`): `TestData`, and in `Users/`: `UserTests`, `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`, `Employees/EmployeeTests`, `Employees/ManagerTests`, `Employees/TechnicianTests`. **135 domain and 4 architecture tests pass.** `EmployeeTests` has state-assertion helpers (`AssertActiveWithoutTermination`, `AssertPendingTermination`, `AssertTerminated`); `TechnicianTests` has `AssertStillPendingTermination` (status, date, `TerminatedBy`, `IsActive`); `UserCredentialTests` has `CreateLockedOutUserCredential()`, which loops `MaxFailedAttempts`; `LayerDependencyTests` has `AssertNoViolations(result, layer)`.
+**Tests** (`Tests/Unit/Domain/`): `UserTestData`, and in `Users/`: `UserTests`, `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`, `Employees/EmployeeTests`, `Employees/ManagerTests`, `Employees/TechnicianTests`, `Employees/WageTests`. **146 domain and 4 architecture tests pass.** `EmployeeTests` has state-assertion helpers (`AssertActiveWithoutTermination`, `AssertPendingTermination`, `AssertTerminated`); `TechnicianTests` has `AssertStillPendingTermination` (status, date, `TerminatedBy`, `IsActive`); `UserCredentialTests` has `CreateLockedOutUserCredential()`, which loops `MaxFailedAttempts`; `LayerDependencyTests` has `AssertNoViolations(result, layer)`.
 
 **Test doubles for abstract types** are `private sealed class`es nested in the test class (`TestUser`, `TestEmployee`), with public `Call...` wrappers for protected members (`CallActivate`, `CallDeactivate`, `CallFinalizeTerminationCore`). A `file` class can't appear in a member signature of the public test class (CS9051), and the factory has to return the test type to reach the wrappers.
 
@@ -122,8 +122,9 @@ PropertyManagement/
 - **Tests:**
   - named `Method_Scenario_ExpectedResult`;
   - one factory per test class with optional parameters and valid defaults (`??` for non-constant defaults);
-  - **shared valid values live in `TestData`** (`Tests/Unit/Domain/TestData.cs`, `internal static`, used as `TestData.X`, not `using static`, because `TestData.EmergencyContact` would clash with the type). Values used by one test class only stay in that class. Besides the valid user values it holds `Today`, `HiredBy`, `ActorId`, `OtherActorId` (a second actor, so a failing action that wrongly wrote the actor is caught), `TerminationDate` (`Today + 14`) and `RehireDate` (`Today + 30`; rehire tests use it as `today` so the new hire date differs from the original one). Constants concatenate inside attributes: `[InlineData(" " + TestData.EmergencyContactName + " ")]`;
-  - a **fixed** `TestData.Today`; never `UtcNow` or `Now` in tests;
+  - **all shared test values live in `UserTestData`** (`Tests/Unit/Domain/UserTestData.cs`, `internal static`, used as `UserTestData.X`, not `using static`, because `UserTestData.EmergencyContact` would clash with the type). Mauricio's rule (2026-12-10): test values go there, not in local fields, even when one class uses them; the Unit part of the domain will get its own `UnitTestData`. Besides the valid user values it holds `Today`, `HiredBy`, `ActorId`, `OtherActorId` (a second actor, so a failing action that wrongly wrote the actor is caught), `TerminationDate` (`Today + 14`) and `RehireDate` (`Today + 30`; rehire tests use it as `today` so the new hire date differs from the original one), the wage values `HourlyWage`, `EffectiveFrom`, `SetBy`, `NoteId`, and the credential values `UserId`, `PasswordHash`, `ResetPasswordHash`, `Now` (a fixed moment), `LockoutEnd`, `BeforeLockoutEnd`, `AfterLockoutEnd`. Constants concatenate inside attributes: `[InlineData(" " + UserTestData.EmergencyContactName + " ")]`;
+  - a **fixed** `UserTestData.Today` and `UserTestData.Now`; never `UtcNow` or `DateTime.Now` in tests;
+  - an optional parameter whose `null` is a valid value (like `Wage`'s `noteId`) has no `??` default in the factory, so the null case stays testable;
   - `[Theory]` with `null`, `""`, `"   "` for blank-string checks (on partial updates only `""` and `"   "`, since `null` means unchanged);
   - boundary tests sit exactly on the edge (turns 18 today: accepted; turns 18 tomorrow: throws);
   - `Assert.Throws` for an exact type, `ThrowsAny` only when subclasses are expected;
@@ -160,7 +161,7 @@ PropertyManagement/
   - **wages (decided 2026-12-10, ADR 0003 update):** `ChangeWage(hourlyWage, effectiveFrom, today, changedBy, noteId)` in the domain now (endpoints in M2 Week 6). It requires a note id, `effectiveFrom` today or later and after the latest start, status Active (not pending), and refuses `changedBy == Id`. A manager's wage is changed by another manager, or by the admin when no other active manager exists (Application). `HourlyWage` > 0 with at most 2 decimals, checked in the domain. `FinalizeTerminationCore` closes the open wage on the termination date and removes wages that start after it; rehire starts a new wage after the gap. Personal data and the emergency contact stay editable while pending termination;
   - **notes:** managers write notes about other employees, never themselves; every employee can read the notes about themselves;
   - **deactivation:** tenants by a manager (M3); employees only through termination; the admin never.
-- **Wage and rate histories (ADR 0003, with a 2026-12-08 update note):** value objects owned by `Employee` (`Wage`) and `Unit` (`Rate`), `sealed record`s with no id of their own. Key `(owner id, effective_from)`, the owner id as a shadow foreign key via `OwnsMany`. `EffectiveTo` stored, `null` for the current entry; adding an entry closes the previous one (replaced with a new instance) and its `EffectiveFrom` must be later than the latest. `Wage.ChangedBy` and `Rate.ChangedBy` are non-nullable `Guid`s; `changed_by` on wages is a foreign key to `user`. `Wage` also has `Guid? NoteId` (empty at hire and rehire). This is an exception to the "every history is its own entity" rule in Design.md section 8, to be reviewed as the model evolves. To verify with Testcontainers: replacing an owned entry with the same key in one `SaveChanges`.
+- **Wage and rate histories (ADR 0003, with a 2026-12-08 update note):** value objects owned by `Employee` (`Wage`) and `Unit` (`Rate`), `sealed record`s with no id of their own. Key `(owner id, effective_from)`, the owner id as a shadow foreign key via `OwnsMany`. `EffectiveTo` stored, `null` for the current entry; adding an entry closes the previous one (replaced with a new instance) and its `EffectiveFrom` must be later than the latest. `Wage.SetBy` and `Rate.SetBy` (renamed from `ChangedBy`, 2026-12-10) are non-nullable `Guid`s; `set_by` on wages is a foreign key to `user`. `Wage` also has `Guid? NoteId` (empty at hire and rehire). This is an exception to the "every history is its own entity" rule in Design.md section 8, to be reviewed as the model evolves. To verify with Testcontainers: replacing an owned entry with the same key in one `SaveChanges`.
 - **Bootstrapping:** an EF Core seeder creates one admin from environment variables if none exists.
 - **Other decisions recorded in Design.md:** JWT in HttpOnly cookies (30-minute access, 7-day refresh rotated on use); Problem Details for errors; Serilog; no API versioning; Docker for the database only until M6; leases only Active or Ended, renewal by extending the end date, no overlaps; `can_request_move_out` on Lease; ticket workflow Open → In Progress → Work Done → Resolved → Closed (final, every status change needs a comment); append-only `ticket_event`; charges and payments with derived states, voiding by managers only.
 
@@ -189,12 +190,16 @@ PropertyManagement/
 | `4454a68` | Design.md and this file: technician assignment and reassignment rules |
 | `f3857d1` | `TestData.OtherActorId` and `RehireDate`; `EmployeeTests` uses them |
 | `d900d22` | `Technician` and `TechnicianTests` (11 tests) |
+| `d68ed48`, `f4b8638` | Plan.md and this file: `Wage` moved to M1; Design.md and ADR 0003: wage change, employee note and termination wage rules |
+| `3ee443b` | `TestData` renamed `UserTestData`; credential values moved into it |
+| `2c68022` | `Wage` and `WageTests` (11 tests) |
 
 ## 10. Next steps and open items
 
-**Next: `Wage`, then `EmployeeNote`, then `ChangeWage`.** `Technician` is done (`d900d22`); its skills come in M2.
+**Next: the wage history in `Employee`, then `EmployeeNote`, then `ChangeWage`.** `Wage` is done (`2c68022`). `Technician` is done (`d900d22`); its skills come in M2.
 
-- `Wage` (`sealed record`): `HourlyWage`, `EffectiveFrom`, `EffectiveTo?`, `ChangedBy`, `NoteId?`, and `ClosedOn(date)`. The `Employee` constructor takes an initial wage, `Rehire` a new one; `GetWageOn(date)` finds the wage by date.
+- `Wage` (`sealed record`, built): `HourlyWage` (> 0, at most 2 decimals; trailing zeros like `10.500M` are accepted), `EffectiveFrom`, `EffectiveTo?` (not before `EffectiveFrom`), `SetBy` (guarded), `NoteId?` (not `Guid.Empty`), and `ClosedOn(effectiveTo)`, which returns a closed copy and throws if already closed. No `today` in `Wage`.
+- `Employee` next: the constructor takes an initial wage, `Rehire` a new one; `GetWageOn(date)` finds the wage by date.
 - `EmployeeNote` (`sealed`, `Entity`): `EmployeeId`, `WrittenBy`, `WrittenAt` (UTC moment), `Text` (required, trimmed); ids guarded; `WrittenBy == EmployeeId` throws.
 - `ChangeWage` and the closing of the wage at finalisation, as decided above.
 - `Tenant`'s inactive-guard tests wait until `Tenant` has a deactivating transition (M3).
