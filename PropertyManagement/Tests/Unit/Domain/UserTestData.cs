@@ -2,9 +2,9 @@ using PropertyManagement.Backend.Domain.Users;
 
 namespace PropertyManagement.Tests.Unit.Domain;
 
-// Valid default values shared by the domain test classes. Values used by a
-// single test class stay in that class.
-internal static class TestData
+// Valid default values for the User part of the domain tests (users,
+// credentials, employees, wages). Every shared test value lives here.
+internal static class UserTestData
 {
   public const string FirstName = "Ada";
   public const string LastName = "Lovelace";
@@ -21,10 +21,24 @@ internal static class TestData
     new(EmergencyContactName, EmergencyContactPhoneNumber);
   public static readonly EmergencyContact OtherEmergencyContact =
     new("Charlie Munger", "+1 444 0003");
-
   public static readonly Guid HiredBy = Guid.CreateVersion7();
   public static readonly Guid ActorId = Guid.CreateVersion7();
   public static readonly Guid OtherActorId = Guid.CreateVersion7();
   public static readonly DateOnly TerminationDate = Today.AddDays(14);
   public static readonly DateOnly RehireDate = Today.AddDays(30);
+
+  public static readonly Guid UserId = Guid.CreateVersion7();
+  public const string PasswordHash = "Test password hash";
+  public const string ResetPasswordHash = "Reset test password hash";
+  // A fixed moment, so no test depends on the clock.
+  public static readonly DateTimeOffset Now = new
+  (
+    2026, 1, 1, 10, 0, 0, TimeSpan.Zero
+  );
+  public static readonly DateTimeOffset LockoutEnd =
+    Now + UserCredential.LockoutDuration;
+  public static readonly DateTimeOffset BeforeLockoutEnd =
+    LockoutEnd.AddMinutes(-1);
+  public static readonly DateTimeOffset AfterLockoutEnd =
+    LockoutEnd.AddMinutes(1);
 }

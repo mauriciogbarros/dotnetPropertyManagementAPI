@@ -6,10 +6,10 @@ public class TenantTests
 {
   private static Tenant CreateTenant
   (
-    string firstName = TestData.FirstName,
-    string lastName = TestData.LastName,
-    string phoneNumber = TestData.PhoneNumber,
-    string email = TestData.Email,
+    string firstName = UserTestData.FirstName,
+    string lastName = UserTestData.LastName,
+    string phoneNumber = UserTestData.PhoneNumber,
+    string email = UserTestData.Email,
     DateOnly? dateOfBirth = null,
     EmergencyContact? emergencyContact = null
   ) => new
@@ -18,22 +18,22 @@ public class TenantTests
     lastName,
     phoneNumber,
     email,
-    dateOfBirth ?? TestData.DateOfBirth,
-    TestData.Today,
+    dateOfBirth ?? UserTestData.DateOfBirth,
+    UserTestData.Today,
     emergencyContact
   );
 
   [Fact]
   public void Constructor_WithValidData_SetsAllProperties()
   {
-    Tenant tenant = CreateTenant(emergencyContact: TestData.EmergencyContact);
+    Tenant tenant = CreateTenant(emergencyContact: UserTestData.EmergencyContact);
 
-    Assert.Equal(TestData.FirstName, tenant.FirstName);
-    Assert.Equal(TestData.LastName, tenant.LastName);
-    Assert.Equal(TestData.DateOfBirth, tenant.DateOfBirth);
-    Assert.Equal(TestData.PhoneNumber, tenant.PhoneNumber);
-    Assert.Equal(TestData.Email, tenant.Email);
-    Assert.Equal(TestData.EmergencyContact, tenant.EmergencyContact);
+    Assert.Equal(UserTestData.FirstName, tenant.FirstName);
+    Assert.Equal(UserTestData.LastName, tenant.LastName);
+    Assert.Equal(UserTestData.DateOfBirth, tenant.DateOfBirth);
+    Assert.Equal(UserTestData.PhoneNumber, tenant.PhoneNumber);
+    Assert.Equal(UserTestData.Email, tenant.Email);
+    Assert.Equal(UserTestData.EmergencyContact, tenant.EmergencyContact);
   }
 
   [Fact]
@@ -59,16 +59,16 @@ public class TenantTests
   [Fact]
   public void UpdateEmergencyContact_WithValidEmergencyContact_UpdatesCorrectly()
   {
-    Tenant tenant = CreateTenant(emergencyContact: TestData.EmergencyContact);
-    tenant.UpdateEmergencyContact(TestData.OtherEmergencyContact);
+    Tenant tenant = CreateTenant(emergencyContact: UserTestData.EmergencyContact);
+    tenant.UpdateEmergencyContact(UserTestData.OtherEmergencyContact);
 
-    Assert.Equal(TestData.OtherEmergencyContact, tenant.EmergencyContact);
+    Assert.Equal(UserTestData.OtherEmergencyContact, tenant.EmergencyContact);
   }
 
   [Fact]
   public void UpdateEmergencyContact_WithNull_Throws()
   {
-    Tenant tenant = CreateTenant(emergencyContact: TestData.EmergencyContact);
+    Tenant tenant = CreateTenant(emergencyContact: UserTestData.EmergencyContact);
 
     Assert.Throws<ArgumentNullException>
     (
@@ -79,7 +79,7 @@ public class TenantTests
   [Fact]
   public void RemoveEmergencyContact_ClearsEmergencyContact()
   {
-    Tenant tenant = CreateTenant(emergencyContact: TestData.EmergencyContact);
+    Tenant tenant = CreateTenant(emergencyContact: UserTestData.EmergencyContact);
     tenant.RemoveEmergencyContact();
 
     Assert.Null(tenant.EmergencyContact);

@@ -6,10 +6,10 @@ public class AdminTests
 {
   private static Admin CreateAdmin
   (
-    string firstName = TestData.FirstName,
-    string lastName = TestData.LastName,
-    string phoneNumber = TestData.PhoneNumber,
-    string email = TestData.Email,
+    string firstName = UserTestData.FirstName,
+    string lastName = UserTestData.LastName,
+    string phoneNumber = UserTestData.PhoneNumber,
+    string email = UserTestData.Email,
     DateOnly? dateOfBirth = null
   ) => new
   (
@@ -17,8 +17,8 @@ public class AdminTests
     lastName,
     phoneNumber,
     email,
-    dateOfBirth ?? TestData.DateOfBirth,
-    TestData.Today
+    dateOfBirth ?? UserTestData.DateOfBirth,
+    UserTestData.Today
   );
 
   [Fact]
@@ -26,11 +26,11 @@ public class AdminTests
   {
     Admin admin = CreateAdmin();
 
-    Assert.Equal(TestData.FirstName, admin.FirstName);
-    Assert.Equal(TestData.LastName, admin.LastName);
-    Assert.Equal(TestData.DateOfBirth, admin.DateOfBirth);
-    Assert.Equal(TestData.PhoneNumber, admin.PhoneNumber);
-    Assert.Equal(TestData.Email, admin.Email);
+    Assert.Equal(UserTestData.FirstName, admin.FirstName);
+    Assert.Equal(UserTestData.LastName, admin.LastName);
+    Assert.Equal(UserTestData.DateOfBirth, admin.DateOfBirth);
+    Assert.Equal(UserTestData.PhoneNumber, admin.PhoneNumber);
+    Assert.Equal(UserTestData.Email, admin.Email);
   }
 
   [Theory]

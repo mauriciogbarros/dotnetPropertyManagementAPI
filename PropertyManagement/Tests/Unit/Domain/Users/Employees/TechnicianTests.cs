@@ -10,15 +10,15 @@ public class TechnicianTests
     DateOnly? hireDate = null
   ) => new
   (
-    TestData.FirstName,
-    TestData.LastName,
-    TestData.PhoneNumber,
-    TestData.Email,
-    TestData.DateOfBirth,
-    TestData.Today,
-    hiredBy ?? TestData.HiredBy,
+    UserTestData.FirstName,
+    UserTestData.LastName,
+    UserTestData.PhoneNumber,
+    UserTestData.Email,
+    UserTestData.DateOfBirth,
+    UserTestData.Today,
+    hiredBy ?? UserTestData.HiredBy,
     hireDate,
-    TestData.EmergencyContact
+    UserTestData.EmergencyContact
   );
 
   private static Technician CreatePendingTerminationTechnician
@@ -29,9 +29,9 @@ public class TechnicianTests
     Technician technician = CreateTechnician();
     technician.InitiateTermination
     (
-      terminationDate ?? TestData.TerminationDate,
-      TestData.Today,
-      TestData.ActorId
+      terminationDate ?? UserTestData.TerminationDate,
+      UserTestData.Today,
+      UserTestData.ActorId
     );
     return technician;
   }
@@ -40,22 +40,22 @@ public class TechnicianTests
   {
     Technician technician = CreatePendingTerminationTechnician
     (
-      TestData.Today
+      UserTestData.Today
     );
-    technician.FinalizeTermination(TestData.Today, TestData.ActorId, 0);
+    technician.FinalizeTermination(UserTestData.Today, UserTestData.ActorId, 0);
     return technician;
   }
 
   [Fact]
   public void Constructor_WithValidData_SetsAllProperties()
   {
-    DateOnly hireDate = TestData.Today.AddDays(7);
+    DateOnly hireDate = UserTestData.Today.AddDays(7);
     Technician technician = CreateTechnician(hireDate: hireDate);
 
-    Assert.Equal(TestData.FirstName, technician.FirstName);
-    Assert.Equal(TestData.HiredBy, technician.HiredBy);
+    Assert.Equal(UserTestData.FirstName, technician.FirstName);
+    Assert.Equal(UserTestData.HiredBy, technician.HiredBy);
     Assert.Equal(hireDate, technician.HireDate);
-    Assert.Equal(TestData.EmergencyContact, technician.EmergencyContact);
+    Assert.Equal(UserTestData.EmergencyContact, technician.EmergencyContact);
     Assert.Equal(EmploymentStatus.Active, technician.Status);
     Assert.Null(technician.TerminationDate);
     Assert.True(technician.IsActive);
@@ -75,7 +75,7 @@ public class TechnicianTests
   public void FinalizeTermination_WhenPendingTerminationWithNoUnresolvedTickets_TerminatesAndDeactivates()
   {
     Technician technician = CreatePendingTerminationTechnician();
-    technician.FinalizeTermination(TestData.Today, TestData.ActorId, 0);
+    technician.FinalizeTermination(UserTestData.Today, UserTestData.ActorId, 0);
 
     Assert.Equal(EmploymentStatus.Terminated, technician.Status);
     Assert.False(technician.IsActive);
@@ -89,7 +89,7 @@ public class TechnicianTests
     (
       () => technician.FinalizeTermination
       (
-        TestData.Today, TestData.OtherActorId, 1
+        UserTestData.Today, UserTestData.OtherActorId, 1
       )
     );
 
@@ -104,7 +104,7 @@ public class TechnicianTests
     (
       () => technician.FinalizeTermination
       (
-        TestData.Today, TestData.OtherActorId, -1
+        UserTestData.Today, UserTestData.OtherActorId, -1
       )
     );
 
@@ -120,7 +120,7 @@ public class TechnicianTests
     (
       () => technician.FinalizeTermination
       (
-        TestData.Today, TestData.ActorId, 0
+        UserTestData.Today, UserTestData.ActorId, 0
       )
     );
     Assert.Equal(EmploymentStatus.Active, technician.Status);
@@ -156,7 +156,7 @@ public class TechnicianTests
   public void IsAssignable_AfterCancelTermination_IsTrue()
   {
     Technician technician = CreatePendingTerminationTechnician();
-    technician.CancelTermination(TestData.ActorId);
+    technician.CancelTermination(UserTestData.ActorId);
 
     Assert.True(technician.IsAssignable);
   }
@@ -165,7 +165,7 @@ public class TechnicianTests
   public void IsAssignable_AfterRehire_IsTrue()
   {
     Technician technician = CreateTerminatedTechnician();
-    technician.Rehire(TestData.Today, TestData.ActorId, TestData.Today);
+    technician.Rehire(UserTestData.Today, UserTestData.ActorId, UserTestData.Today);
 
     Assert.True(technician.IsAssignable);
   }
@@ -173,8 +173,8 @@ public class TechnicianTests
   private static void AssertStillPendingTermination(Technician technician)
   {
     Assert.Equal(EmploymentStatus.PendingTermination, technician.Status);
-    Assert.Equal(TestData.ActorId, technician.TerminatedBy);
-    Assert.Equal(TestData.TerminationDate, technician.TerminationDate);
+    Assert.Equal(UserTestData.ActorId, technician.TerminatedBy);
+    Assert.Equal(UserTestData.TerminationDate, technician.TerminationDate);
     Assert.True(technician.IsActive);
   }
 }

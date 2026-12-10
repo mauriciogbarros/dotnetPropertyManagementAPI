@@ -11,15 +11,15 @@ public class ManagerTests
     DateOnly? hireDate = null
   ) => new
   (
-    TestData.FirstName,
-    TestData.LastName,
-    TestData.PhoneNumber,
-    TestData.Email,
-    TestData.DateOfBirth,
-    TestData.Today,
-    hiredBy ?? TestData.HiredBy,
+    UserTestData.FirstName,
+    UserTestData.LastName,
+    UserTestData.PhoneNumber,
+    UserTestData.Email,
+    UserTestData.DateOfBirth,
+    UserTestData.Today,
+    hiredBy ?? UserTestData.HiredBy,
     hireDate,
-    TestData.EmergencyContact
+    UserTestData.EmergencyContact
   );
 
   private static Manager CreatePendingTerminationManager
@@ -30,9 +30,9 @@ public class ManagerTests
     Manager manager = CreateManager();
     manager.InitiateTermination
     (
-      terminationDate ?? TestData.TerminationDate,
-      TestData.Today,
-      TestData.ActorId
+      terminationDate ?? UserTestData.TerminationDate,
+      UserTestData.Today,
+      UserTestData.ActorId
     );
     return manager;
   }
@@ -40,13 +40,13 @@ public class ManagerTests
   [Fact]
   public void Constructor_WithValidData_SetsAllProperties()
   {
-    DateOnly hireDate = TestData.Today.AddDays(7);
+    DateOnly hireDate = UserTestData.Today.AddDays(7);
     Manager manager = CreateManager(hireDate: hireDate);
 
-    Assert.Equal(TestData.FirstName, manager.FirstName);
-    Assert.Equal(TestData.HiredBy, manager.HiredBy);
+    Assert.Equal(UserTestData.FirstName, manager.FirstName);
+    Assert.Equal(UserTestData.HiredBy, manager.HiredBy);
     Assert.Equal(hireDate, manager.HireDate);
-    Assert.Equal(TestData.EmergencyContact, manager.EmergencyContact);
+    Assert.Equal(UserTestData.EmergencyContact, manager.EmergencyContact);
     Assert.Equal(EmploymentStatus.Active, manager.Status);
     Assert.Null(manager.TerminationDate);
     Assert.True(manager.IsActive);
@@ -65,7 +65,7 @@ public class ManagerTests
   public void FinalizeTermination_WhenPendingTermination_TerminatesAndDeactivates()
   {
     Manager manager = CreatePendingTerminationManager();
-    manager.FinalizeTermination(TestData.Today, TestData.ActorId);
+    manager.FinalizeTermination(UserTestData.Today, UserTestData.ActorId);
 
     Assert.Equal(EmploymentStatus.Terminated, manager.Status);
     Assert.False(manager.IsActive);
@@ -78,7 +78,7 @@ public class ManagerTests
 
     Assert.Throws<InvalidOperationException>
     (
-      () => manager.FinalizeTermination(TestData.Today, TestData.ActorId)
+      () => manager.FinalizeTermination(UserTestData.Today, UserTestData.ActorId)
     );
     Assert.Equal(EmploymentStatus.Active, manager.Status);
     Assert.True(manager.IsActive);
