@@ -26,6 +26,10 @@ internal static class UserTestData
   public static readonly Guid OtherActorId = Guid.CreateVersion7();
   public static readonly DateOnly TerminationDate = Today.AddDays(14);
   public static readonly DateOnly RehireDate = Today.AddDays(30);
+  public const decimal HourlyWage = 50.00M;
+  public static readonly DateOnly EffectiveFrom = Today;
+  public static readonly Guid SetBy = Guid.CreateVersion7();
+  public static readonly Guid NoteId = Guid.CreateVersion7();
 
   public static readonly Guid UserId = Guid.CreateVersion7();
   public const string PasswordHash = "Test password hash";
