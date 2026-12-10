@@ -59,7 +59,7 @@ PropertyManagement/
 
 - **Naming rule: namespace = folder path.** Every `.csproj` sets `AssemblyName` and `RootNamespace` explicitly: `PropertyManagement.Backend.<Layer>`, `PropertyManagement.Tests.Unit.<Layer>`, `PropertyManagement.Tests.Integration.<Layer>`, `PropertyManagement.Tests.Architecture`.
 - Test projects are named `<Layer>Tests.csproj` because a solution folder can't hold two projects with the same name. The test projects reference `..\..\..\Backend\...`; the Architecture project references `..\..\Backend\...`.
-- **Folders for type groups:** `Users/Employees/` holds `Employee`, `EmploymentStatus`, `Manager`, and later `Technician` and `Wage` (namespace `PropertyManagement.Backend.Domain.Users.Employees`). `Tenant` and `Admin` stay flat in `Users/`.
+- **Folders for type groups:** `Users/Employees/` holds `Employee`, `EmploymentStatus`, `Manager`, `Technician`, and later `Wage` (namespace `PropertyManagement.Backend.Domain.Users.Employees`). `Tenant` and `Admin` stay flat in `Users/`.
 - **Dependencies point inward only:** Application → Domain; Infrastructure → Application and Domain; Api → Application and Infrastructure.
 
 ## 4. Tooling, CI, environment
@@ -94,9 +94,10 @@ PropertyManagement/
 | `EmploymentStatus` | `byte` enum: `Active = 0, PendingTermination = 1, Terminated = 2`. |
 | `Employee` | Abstract, derives from `User`. `HiredBy` (`Guid`), `TerminatedBy` (`Guid?`, who initiated the termination), `HireDate`, `TerminationDate?`, `Status`, `EmergencyContact` (required). Constructor: the six `User` parameters plus `(Guid hiredBy, DateOnly? hireDate, EmergencyContact emergencyContact)`. `UpdateEmergencyContact`. `InitiateTermination(terminationDate, today, initiatedBy)` (sets the date and `TerminatedBy`), `CancelTermination(cancelledBy)` (clears both), `Rehire(hireDate, hiredBy, today)` (clears both, `Activate()`), `protected FinalizeTerminationCore(today, finalizedBy)` (moves a future date to today, keeps `TerminatedBy`, Terminated, `Deactivate()`). Private helpers: `GetHireDate` (past throws, else `hireDate ?? today`), `CheckTerminationDate`, `CheckEmploymentStatus(required)`, `CheckActorId` (`Guard.ThrowIfEmpty`, then the employee's own `Id` throws `InvalidOperationException`). Argument checks run before the status check. |
 | `Manager` | `sealed`, derives from `Employee`, no data of its own. `FinalizeTermination(today, finalizedBy)` calls `FinalizeTerminationCore`. |
+| `Technician` | `sealed`, derives from `Employee`, no data of its own yet (skills in M2). `FinalizeTermination(today, finalizedBy, unresolvedAssignedTicketCount)`: a negative count throws `ArgumentOutOfRangeException` (`ThrowIfNegative`), above 0 throws `InvalidOperationException`, then `FinalizeTerminationCore`. `IsAssignable => Status == Active` (not `IsActive`: pending termination is still active but not assignable). |
 | `Guard` | `internal static` in `Backend/Domain`. `ThrowIfEmpty(Guid value)` throws `ArgumentException`; the parameter name comes from `[CallerArgumentExpression]`. |
 
-**Tests** (`Tests/Unit/Domain/`): `TestData`, and in `Users/`: `UserTests`, `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`, `Employees/EmployeeTests`, `Employees/ManagerTests`. **124 domain and 4 architecture tests pass.** `EmployeeTests` has state-assertion helpers (`AssertActiveWithoutTermination`, `AssertPendingTermination`, `AssertTerminated`); `UserCredentialTests` has `CreateLockedOutUserCredential()`, which loops `MaxFailedAttempts`; `LayerDependencyTests` has `AssertNoViolations(result, layer)`.
+**Tests** (`Tests/Unit/Domain/`): `TestData`, and in `Users/`: `UserTests`, `UserCredentialTests`, `EmergencyContactTests`, `TenantTests`, `AdminTests`, `Employees/EmployeeTests`, `Employees/ManagerTests`, `Employees/TechnicianTests`. **135 domain and 4 architecture tests pass.** `EmployeeTests` has state-assertion helpers (`AssertActiveWithoutTermination`, `AssertPendingTermination`, `AssertTerminated`); `TechnicianTests` has `AssertStillPendingTermination` (status, date, `TerminatedBy`, `IsActive`); `UserCredentialTests` has `CreateLockedOutUserCredential()`, which loops `MaxFailedAttempts`; `LayerDependencyTests` has `AssertNoViolations(result, layer)`.
 
 **Test doubles for abstract types** are `private sealed class`es nested in the test class (`TestUser`, `TestEmployee`), with public `Call...` wrappers for protected members (`CallActivate`, `CallDeactivate`, `CallFinalizeTerminationCore`). A `file` class can't appear in a member signature of the public test class (CS9051), and the factory has to return the test type to reach the wrappers.
 
@@ -121,7 +122,7 @@ PropertyManagement/
 - **Tests:**
   - named `Method_Scenario_ExpectedResult`;
   - one factory per test class with optional parameters and valid defaults (`??` for non-constant defaults);
-  - **shared valid values live in `TestData`** (`Tests/Unit/Domain/TestData.cs`, `internal static`, used as `TestData.X`, not `using static`, because `TestData.EmergencyContact` would clash with the type). Values used by one test class only stay in that class. Constants concatenate inside attributes: `[InlineData(" " + TestData.EmergencyContactName + " ")]`;
+  - **shared valid values live in `TestData`** (`Tests/Unit/Domain/TestData.cs`, `internal static`, used as `TestData.X`, not `using static`, because `TestData.EmergencyContact` would clash with the type). Values used by one test class only stay in that class. Besides the valid user values it holds `Today`, `HiredBy`, `ActorId`, `OtherActorId` (a second actor, so a failing action that wrongly wrote the actor is caught), `TerminationDate` (`Today + 14`) and `RehireDate` (`Today + 30`; rehire tests use it as `today` so the new hire date differs from the original one). Constants concatenate inside attributes: `[InlineData(" " + TestData.EmergencyContactName + " ")]`;
   - a **fixed** `TestData.Today`; never `UtcNow` or `Now` in tests;
   - `[Theory]` with `null`, `""`, `"   "` for blank-string checks (on partial updates only `""` and `"   "`, since `null` means unchanged);
   - boundary tests sit exactly on the edge (turns 18 today: accepted; turns 18 tomorrow: throws);
@@ -184,12 +185,14 @@ PropertyManagement/
 | `06870a0` | `TestData`; `UserCredentialTests`, `EmergencyContactTests`, `LayerDependencyTests` tidied |
 | `3d6114e` | `User` checks all values before assigning and trims them; `Guard`; `UserCredential` sealed with `ClearLockout` |
 | (session 7 end) | This file: `TestData` and `Guard` conventions |
+| `4454a68` | Design.md and this file: technician assignment and reassignment rules |
+| `f3857d1` | `TestData.OtherActorId` and `RehireDate`; `EmployeeTests` uses them |
+| `d900d22` | `Technician` and `TechnicianTests` (11 tests) |
 
 ## 10. Next steps and open items
 
-**Next: `Technician`**, then `Wage`.
+**Next: `Wage`.** `Technician` is done (`d900d22`); its skills come in M2.
 
-- `Technician` (written, uncommitted) is `sealed`, derives from `Employee`, and exposes `FinalizeTermination(today, finalizedBy, unresolvedAssignedTicketCount)`: a negative count throws `ArgumentOutOfRangeException`, a count above 0 throws `InvalidOperationException`, then it calls `FinalizeTerminationCore`. `IsAssignable => Status == Active`. Technician skills come in M2. `TechnicianTests` cover only what `Technician` adds and use `TestData`.
 - `Wage` will make the `Employee` constructor take an initial wage and `Rehire` take a new one.
 - `Tenant`'s inactive-guard tests wait until `Tenant` has a deactivating transition (M3).
 
