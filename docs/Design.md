@@ -94,8 +94,8 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 |---|---|
 | **Tenant** | Views own payment history. Requests move-out. Opens maintenance tickets for their own unit and comments on tickets they opened. Views the maintenance history of their unit for the period of their lease. Confirms completed work by setting a ticket to Resolved. Manages the occupants (family members) on their lease. Edits their own profile. |
 | **Technician** | Has a list of skills. Works on tickets assigned to them: starts work, reports work done, comments. Views the maintenance history of the whole property. Logs time for the work done on their assigned tickets. Sees their own wage history and the notes about themselves. May request a category review on an assigned Open ticket. |
-| **Manager** | Tracks financial data for the whole property. Creates tenant, technician, and manager accounts. Terminates and rehires other employees, never themselves. Views all information about the property and each unit. Manages leases, occupants, and move-out requests. Adjusts unit rates and wages. Manages the skill list and appliances. Opens and assigns tickets, changes categories, and is the only role that can close a ticket. |
-| **Admin** | Programmer-type account that maintains the building's structure: creates units, edits core unit data, and decommissions units. Creates, views, edits, terminates, and rehires manager accounts (account data only; the one wage action is setting a manager's wage when creating or rehiring them). Changes any account's email. The first admin is how a new installation gets its first manager. There is exactly one admin, and its account is never deactivated. Has no access to tickets, leases, payments, or wages. They are not part of the building's payroll. |
+| **Manager** | Tracks financial data for the whole property. Creates tenant, technician, and manager accounts. Terminates and rehires other employees, never themselves. Views all information about the property and each unit. Manages leases, occupants, and move-out requests. Adjusts unit rates and the wages of other employees, never their own, each change with a note. Manages the skill list and appliances. Opens and assigns tickets, changes categories, and is the only role that can close a ticket. |
+| **Admin** | Programmer-type account that maintains the building's structure: creates units, edits core unit data, and decommissions units. Creates, views, edits, terminates, and rehires manager accounts (account data only; the only wage actions are setting a manager's wage when creating or rehiring them, and changing a manager's wage, with a note, when no other active manager exists). Changes any account's email. The first admin is how a new installation gets its first manager. There is exactly one admin, and its account is never deactivated. Has no access to tickets, leases, payments, or wages. They are not part of the building's payroll. |
 | **Occupant** | Not an actor. A household member listed on a lease (for example, a family member). Has no login. |
 
 ---
@@ -109,11 +109,12 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 | **User** | The base record for every person with an account. | First name, last name, date of birth, phone number, email, active flag, created and updated timestamps. Email is the login identifier and is unique (case-insensitive). Every user is at least 18 when the account is created. An inactive user's data cannot be changed. Subtypes are Tenant, Employee, and Admin. |
 | **UserCredential** | Holds the secrets and login state of a user. | Password hash, failed-attempt count, lockout end, last login. Kept apart from `User` so the domain model has no authentication concerns. Owns the lockout policy (see [ADR 0002](adr/0002-user-credentials-in-domain.md)). |
 | **Tenant** | A person who rents a private unit. | Optional emergency contact (name and phone, set together). No status of its own: whether the account can log in comes from the user's active flag, and whether they currently rent comes from their lease. Which unit they occupy comes from their lease, never from a column on the tenant. |
-| **Employee** (abstract) | A staff member. | Hire date (today or later), who hired them (a manager, or the admin for manager accounts), termination date (today or later and not before the hire date, set when termination is initiated), who initiated the termination (a manager, or the admin for manager accounts), employment status, required emergency contact (name and phone). Owns its wage history. Notes about an employee are an append-only journal (author, time, text) that only managers can add to, never about themselves, for example to record a previous employment period on rehire. Employees can read the notes about themselves. Subtypes are Manager and Technician. |
+| **Employee** (abstract) | A staff member. | Hire date (today or later), who hired them (a manager, or the admin for manager accounts), termination date (today or later and not before the hire date, set when termination is initiated), who initiated the termination (a manager, or the admin for manager accounts), employment status, required emergency contact (name and phone). Owns its wage history. Notes about an employee are an append-only journal (EmployeeNote) that managers add to, never about themselves, for example to record a previous employment period on rehire or the reason for a wage change. Employees can read the notes about themselves. Subtypes are Manager and Technician. |
 | **Manager** | An employee with operational authority over the building. | No extra data. The role determines what they can see and do (section 6). |
 | **Technician** | An employee who performs maintenance work. | Skills, assigned tickets, time entries. Only an Active technician can be assigned tickets (`IsAssignable`); a technician pending termination gets no new tickets. |
-| **Admin** | A user type for structural and system administration. | No extra data. Exactly one exists, and it is never deactivated. Can view, edit, terminate, and rehire manager accounts. Has no access to tickets, leases, payments, or wages (a boundary that may be revisited later). The one exception: an admin sets a manager's wage when creating or rehiring them. |
-| **WageHistory** | The hourly wage of an employee over time. | A value object (`Wage`) owned by Employee, with no id of its own: its key is the employee and the effective-from date. Wage, effective-from and effective-to dates (effective-to is empty for the current wage), and who changed it. Append-only: adding a wage closes the previous one, and periods never overlap, so past labor costs stay correct. See [ADR 0003](adr/0003-owned-value-object-histories.md). |
+| **Admin** | A user type for structural and system administration. | No extra data. Exactly one exists, and it is never deactivated. Can view, edit, terminate, and rehire manager accounts. Has no access to tickets, leases, payments, or wages (a boundary that may be revisited later). The exceptions: an admin sets a manager's wage when creating or rehiring them, and changes a manager's wage (writing the required note) when no other active manager exists. |
+| **EmployeeNote** | An entry in an employee's journal. | The employee it is about, who wrote it (a manager, or the admin when changing a manager's wage), when, and the text. Its own aggregate, never edited or deleted. A wage change refers to its note. The author is never the employee the note is about. |
+| **WageHistory** | The hourly wage of an employee over time. | A value object (`Wage`) owned by Employee, with no id of its own: its key is the employee and the effective-from date. Wage, effective-from and effective-to dates (effective-to is empty for the current wage), who changed it, and the note that explains a change (empty for the wage set at hire or rehire). Append-only: adding a wage closes the previous one, and periods never overlap, so past labor costs stay correct. Finalising a termination closes the current wage; a rehire starts a new one after the gap. See [ADR 0003](adr/0003-owned-value-object-histories.md). |
 | **Skill** | A capability a technician can have, and also the list of ticket categories. | One shared list (for example Plumbing, Electrical, HVAC, General maintenance). Managed by managers. |
 | **TechnicianSkill** | Links technicians to skills. | Optional certification expiry date. |
 
@@ -148,7 +149,7 @@ The milestones planned for this project are listed below. (See [Plan.md](Plan.md
 
 ## 4. Entity-relationship diagram
 
-The diagram is split into three parts to stay readable. Subtype tables (Tenant, Employee, Manager, Technician, Admin) use their parent's primary key, which is how table-per-type inheritance maps to the database. Entities that appear with only a key are **stubs** repeated from another part so you can see how the parts connect. Several `changed_by`, `reviewed_by`, and `recorded_by` columns point to managers. The exceptions are `employee.hired_by`, `employee.terminated_by`, and `wage_history.changed_by`, which point to `user` because the admin can also hire, terminate, or rehire a manager and set their wage.
+The diagram is split into three parts to stay readable. Subtype tables (Tenant, Employee, Manager, Technician, Admin) use their parent's primary key, which is how table-per-type inheritance maps to the database. Entities that appear with only a key are **stubs** repeated from another part so you can see how the parts connect. Several `changed_by`, `reviewed_by`, and `recorded_by` columns point to managers. The exceptions are `employee.hired_by`, `employee.terminated_by`, `wage_history.changed_by`, and `employee_note.written_by`, which point to `user` because the admin can also hire, terminate, or rehire a manager, set their wage, and write the note for a manager's wage change.
 
 ### 4.1 People and access
 
@@ -164,6 +165,9 @@ erDiagram
   EMPLOYEE ||--o| TECHNICIAN : "may be"
   EMPLOYEE ||--o{ WAGE_HISTORY : "paid under"
   USER ||--o{ WAGE_HISTORY : "records"
+  EMPLOYEE ||--o{ EMPLOYEE_NOTE : "is about"
+  USER ||--o{ EMPLOYEE_NOTE : writes
+  EMPLOYEE_NOTE |o--o| WAGE_HISTORY : explains
   TECHNICIAN ||--o{ TECHNICIAN_SKILL : has
   SKILL ||--o{ TECHNICIAN_SKILL : "listed in"
 
@@ -215,6 +219,14 @@ erDiagram
     date effective_to "empty for the current wage"
     decimal hourly_wage
     uuid changed_by FK "a manager, or the admin"
+    uuid note_id FK "required for a change; empty at hire and rehire"
+  }
+  EMPLOYEE_NOTE {
+    uuid id PK
+    uuid employee_id FK
+    uuid written_by FK "a manager, or the admin"
+    timestamptz written_at
+    string text
   }
   SKILL {
     uuid id PK
@@ -422,6 +434,7 @@ erDiagram
   - Case-insensitive unique email (`citext` or a unique index on the lowercased value).
   - Check constraint on `tenant` so the emergency contact name and phone are either both set or both null.
   - Check constraint on `employee` so `termination_date` and `terminated_by` are either both set or both null.
+  - Check constraint on `employee_note` so `written_by` differs from `employee_id`.
 - **Concurrency token** on `maintenance_ticket` using PostgreSQL's `xmin` system column, which is why it is not drawn.
 - **Conventions in the diagram:** UUID keys, UTC `timestamptz`, `numeric` for money.
 - **Time entry** is part of the design and the diagram, but its table is created with the financial milestone.
@@ -626,7 +639,8 @@ stateDiagram-v2
 - A **technician's** termination can only be finalised when they have **no unresolved assigned tickets**. A ticket is unresolved while it is Open, In Progress, or Work Done; once Resolved, the technician's work on it is finished (a manager still closes it). The Application layer counts the unresolved tickets and passes the count to the domain, which enforces the rule. Managers have no assigned tickets, so this check does not apply to them.
 - **While a technician is pending termination**, they receive no new tickets and finish the work they can. The technician and the manager agree which tickets the manager reassigns to other technicians (Open tickets, and In Progress or Work Done tickets by the exception in section 5.1). The agreement is recorded in a note about the employee. The required reassignment comment on each ticket gives only a neutral reason, because ticket comments are permanent and visible to tenants.
 - Termination can be finalised before the termination date arrives (early termination). In that case `termination_date` is set to the day of finalisation, so the recorded date matches the day the employee actually stopped.
-- When termination is finalised, `employment_status` is set to Terminated, `is_active` is set to false, and the account cannot log in.
+- When termination is finalised, `employment_status` is set to Terminated, `is_active` is set to false, and the account cannot log in. The current wage is closed on the termination date, and any wage scheduled to start after it is removed (it never took effect).
+- While pending termination, the wage cannot be changed. Personal data and the emergency contact stay editable until termination is finalised, because the employee is still working.
 - Employees whose employment ended before the system was installed are cleaned up by the admin during installation. Once the system is running, no termination date is ever in the past when it is recorded.
 - A terminated employee's time entries, wage history, and ticket history remain visible to managers.
 
@@ -635,10 +649,17 @@ stateDiagram-v2
 - A terminated employee who returns is **rehired on the same account**. No new user record is created, which also keeps the email unique.
 - A manager can rehire any terminated employee. The admin can rehire manager accounts, and is then recorded as `hired_by`.
 - Rehire sets `employment_status` back to Active, records the new `hire_date` (today or later) and who rehired them, clears `termination_date` and `terminated_by`, and sets `is_active` to true.
-- Rehire sets a new wage, as onboarding does. Its `changed_by` is whoever rehires: a manager, or the admin for manager accounts.
+- Rehire sets a new wage, as onboarding does. Its `changed_by` is whoever rehires: a manager, or the admin for manager accounts. The new hire date must be after the previous termination date, so the old and new wage periods never share a day.
 - Rehire changes only employment data. If personal data needs updating, that is a separate step after rehire, once the account is active again.
 - The previous hire and termination dates, and who terminated the employee, are overwritten. The manager records the previous employment period by adding a note about the employee.
-- Only managers can add notes about an employee, and never about themselves. Every employee, manager or technician, can read the notes about themselves. Notes are never edited or deleted. A mistake is corrected with a new note.
+- Only managers can add notes about an employee, and never about themselves. The one exception is the admin, which writes the note for a manager's wage change when no other active manager exists. Every employee, manager or technician, can read the notes about themselves. Notes are never edited or deleted. A mistake is corrected with a new note.
+
+#### Wage changes
+
+- Outside hire and rehire, a wage changes only through a wage change that refers to an employee note explaining it. The note and the change are saved together.
+- Nobody changes their own wage. A manager's wage is changed by another manager, or by the admin when no other active manager exists.
+- The new wage starts today or later, after the latest existing wage start, and only while the employee is Active.
+- An hourly wage is greater than 0, with at most 2 decimal places.
 
 ---
 
@@ -666,10 +687,10 @@ Changing your own email requires the current password, a unique address, and con
 | Action | Tenant | Technician | Manager | Admin |
 |---|---|---|---|---|
 | View wage history | — | Own | Yes | — |
-| Adjust any wage, including own | — | — | Yes | — |
+| Change a wage, with a note | — | — | Other employees (not self) | Manager accounts, only when no other active manager exists |
 | Set the wage when creating or rehiring a manager | — | — | Yes | Yes |
 | Rehire a terminated employee | — | — | Yes | Manager accounts |
-| Add employee notes | — | — | Other employees (not self) | — |
+| Add employee notes | — | — | Other employees (not self) | Only with a manager's wage change |
 | View employee notes | — | Own | Yes, including own | — |
 | Manage the skill list and technician skills | — | View own | Yes | — |
 | Log time entries (ticket not Closed) | — | Assigned | Yes | — |
@@ -749,7 +770,10 @@ Former tenants keep **read-only** access to their own payment and ticket history
 | Termination follows section 5.6: Active → PendingTermination → Terminated, cancellable while pending. The termination date is required, today or later, and not before the hire date. Finalising early moves the termination date to that day. A technician's termination is finalised only with no unresolved assigned tickets (Open, In Progress, or Work Done). | Domain (`Employee`, `Technician`; the unresolved-ticket count is supplied by the Application layer) |
 | No employee initiates, cancels, or finalises their own termination. The person acting is recorded as `terminated_by` at initiation. | Domain (`Employee`; the actor's id is supplied by the Application layer) |
 | The admin terminates and rehires manager accounts only. Technicians terminate no one. | Application service |
-| Rehire sets a new wage. | Domain (`Employee`) |
+| Rehire sets a new wage. The new hire date is after the previous termination date. | Domain (`Employee`) |
+| A wage change refers to a note, starts today or later, happens only while Active, and is never made by the employee themselves. Finalising a termination closes the current wage. | Domain (`Employee`; the note is created by the Application layer in the same transaction) |
+| A manager's wage is changed by another manager, or by the admin only when no other active manager exists. | Application service |
+| The author of an employee note is never the employee it is about. | Domain (`EmployeeNote`) and database |
 | There is exactly one admin, and it is never deactivated. | Seeder, Application service, and domain (`Admin` has no deactivating transition) |
 | Email is unique, case-insensitive. | Database |
 | A user is at least 18 years old when the account is created, and a date-of-birth change keeps that true. "Today" is taken in the building's time zone. | Domain (`User`) |
@@ -803,12 +827,12 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - **An employee's emergency contact is required.** An employer is expected to have someone to call if a staff member is hurt or falls ill at work. A tenant is a customer, so for them it stays optional. Both use the same `EmergencyContact` value object; only whether it may be missing differs (`EmergencyContact` on Employee, `EmergencyContact?` on Tenant).
 - A live-in superintendent would use a separate account with a personal email for their unit.
 - Wages and rates have effective-dated history. Employees have an hourly wage.
-- Managers can adjust their own wage. The README records this, and attaching an approval document (for example from a board of directors) is a future improvement.
+- Nobody changes their own wage, and every wage change refers to a note that explains it (decided 2026-12-10, replacing "managers can adjust their own wage"). A manager's wage is changed by another manager, or by the admin when no other active manager exists. The note makes the process formal; attaching an approval document (for example from a board of directors) remains a future improvement.
 - Every user can edit their own profile, including email, with password confirmation, a unique address, and a confirmation link.
 - Managers can edit any user's name, phone, and date of birth. Admins can edit the same fields for manager accounts only. Auditing of profile edits is a future improvement.
 - Managers and admins can change any account's email, audited.
 - Admins can create, view, edit, terminate, and rehire manager accounts, and change any account's email. Managers can deactivate tenant accounts; employee accounts are deactivated only by termination. The system has exactly one admin account, never deactivated, from which the first manager is created.
-- Admins have no access to tickets, leases, payments, or wages. This may change in the future if it becomes necessary. The one exception: an admin sets a manager's wage when creating or rehiring them, because onboarding and rehire require one. In practice the admin creates only the first manager at installation, or creates or rehires one as a recovery if no manager is left. Admins still cannot view wage history or change a wage otherwise.
+- Admins have no access to tickets, leases, payments, or wages. This may change in the future if it becomes necessary. The exceptions: an admin sets a manager's wage when creating or rehiring them, because onboarding and rehire require one, and changes a manager's wage, with a note, when no other active manager exists, because nobody changes their own wage. In practice the admin creates only the first manager at installation, or creates or rehires one as a recovery if no manager is left. Admins still cannot view wage history.
 - Technicians see their own wage history and only limited tenant information (name and unit) on assigned tickets.
 - Admins can view units and appliances. Managers and admins can both edit core unit data and decommission units. Only admins create units.
 - Managers add, edit, and retire appliances and manage the skill list.
@@ -844,7 +868,9 @@ Former tenants keep **read-only** access to their own payment and ticket history
 - Managers terminate other employees, managers included, but never themselves. The self-termination rule is enforced in the domain: initiate, cancel, and finalise each take the id of the person acting, and `Employee` refuses its own id (`InvalidOperationException`; an empty id is an `ArgumentException`). The rule concerns the employee's own identity, which the domain already knows, so it is an invariant of `Employee` and cannot be forgotten in one of three use cases. Role rules stay in the Application layer, because an id alone does not say whether it belongs to a manager or the admin.
 - `terminated_by` records who initiated the termination, the moment of the decision, set together with `termination_date`. Finalising keeps it; cancelling and rehire clear it. Who finalised or cancelled is left to a future audit log or a note. The admin terminates and rehires manager accounts, so a manager can be removed even if no other manager exists.
 - Terminating the last active manager is allowed. The admin creates or rehires a manager when the business needs one, so the system never has to block a termination to stay manageable.
-- Rehire sets a new wage, like onboarding. The admin's one wage action therefore covers both creating and rehiring a manager.
+- Rehire sets a new wage, like onboarding, so the admin's wage actions cover creating and rehiring a manager (plus a manager's wage change when no other active manager exists).
+- Wage periods are contiguous only while employed. Finalising a termination closes the current wage and removes wages scheduled after the termination date; a rehire starts a new wage after the gap (ADR 0003, 2026-12-10 update).
+- Notes are `EmployeeNote`, about one employee, with a foreign key. A generic note about any entity is not built until a second use appears, and would get its own ADR.
 - Managers cannot write notes about themselves but can read them, as technicians can read theirs. Notes are about the employee, so the employee may see them; writing about yourself would defeat their purpose as a manager's record.
 
 ### Maintenance
@@ -869,7 +895,7 @@ Former tenants keep **read-only** access to their own payment and ticket history
 ### Documentation commitments for the README
 
 - Access control is enforced by authorization policies, not by the class hierarchy.
-- Managers can change their own wage, with the approval-document improvement noted.
+- Nobody changes their own wage; every wage change has a note. With a single manager, only the admin can change that manager's wage.
 - Comments are permanent, so a comment containing sensitive information by mistake cannot be removed.
 
 ### Technical conventions

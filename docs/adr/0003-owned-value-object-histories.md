@@ -66,6 +66,11 @@ The general rule in Design.md section 8 stays for histories that grow without li
 ### Updates
 
 - **Update (2026-12-08):** `Wage.ChangedBy` is no longer nullable. The admin's id is stored when the admin sets a new manager's initial wage, instead of leaving `changed_by` empty. `changed_by` (and `employee.hired_by`) are now foreign keys to `user` rather than `manager`. Decision points 1, 7 and 8 above read with `Guid ChangedBy` and "the user who hired the employee". The Application layer enforces that only a manager, or the admin for manager accounts, can set a wage.
+- **Update (2026-12-10):** decisions taken before building `Wage`:
+  - **Wage periods are contiguous only while employed** (changes point 4). Finalising a termination closes the open wage on the final termination date, and removes entries that start after it: they never took effect, so no labor cost changes, and append-only protects only history that took effect. A rehire adds a new entry from the new hire date, which must be after the previous termination date, so the history has a gap that matches the time the employee was away. On a date in a gap, no wage is in effect.
+  - **A wage change outside hire and rehire requires an employee note.** `Wage` gains `Guid? NoteId` (changes point 1), empty for the wage set at hire and rehire, required by `Employee.ChangeWage(hourlyWage, effectiveFrom, today, changedBy, noteId)`. The wage refers to the note, not the reverse, so no wage entry needs an identity and the known limit above is not triggered. The note and the wage change are saved in one transaction by the Application layer; a foreign key guarantees the note exists.
+  - **Nobody changes their own wage.** `ChangeWage` refuses `changedBy == Id` (`InvalidOperationException`), like the termination steps. A manager's wage is changed by another manager, or by the admin when no other active manager exists (checked in the Application layer).
+  - **`ChangeWage` rules:** `effectiveFrom` is today or later and later than the latest existing `EffectiveFrom`; the employee must be Active (not pending termination, not terminated). `HourlyWage` is greater than 0 with at most 2 decimal places, checked in the domain so the value saved is exactly the value checked.
 
 ### To keep doing
 
