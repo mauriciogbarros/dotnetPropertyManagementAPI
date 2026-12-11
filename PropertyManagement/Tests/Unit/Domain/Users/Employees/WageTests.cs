@@ -107,8 +107,8 @@ public class WageTests
   public void ClosedOn_WithLaterDate_ReturnsClosedCopy()
   {
     Wage wage = CreateWage(noteId: UserTestData.NoteId);
-
     Wage wageCopy = wage.ClosedOn(UserTestData.EffectiveFrom.AddDays(30));
+
     Assert.Equal(wage.HourlyWage, wageCopy.HourlyWage);
     Assert.Equal(wage.EffectiveFrom, wageCopy.EffectiveFrom);
     Assert.Equal(UserTestData.EffectiveFrom.AddDays(30), wageCopy.EffectiveTo);
