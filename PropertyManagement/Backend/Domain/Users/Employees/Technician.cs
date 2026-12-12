@@ -15,6 +15,7 @@ public sealed class Technician : Employee
     DateOnly today,
     Guid hiredBy,
     DateOnly? hireDate,
+    decimal hourlyWage,
     EmergencyContact emergencyContact
   ) : base
   (
@@ -26,6 +27,7 @@ public sealed class Technician : Employee
     today,
     hiredBy,
     hireDate,
+    hourlyWage,
     emergencyContact
   )
   { }

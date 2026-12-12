@@ -14,7 +14,6 @@ internal static class UserTestData
 
   // A fixed "today", so no test depends on the clock.
   public static readonly DateOnly Today = new(2026, 12, 7);
-
   public const string EmergencyContactName = "Warren Buffet";
   public const string EmergencyContactPhoneNumber = "+1 444 0002";
   public static readonly EmergencyContact EmergencyContact =
@@ -27,6 +26,7 @@ internal static class UserTestData
   public static readonly DateOnly TerminationDate = Today.AddDays(14);
   public static readonly DateOnly RehireDate = Today.AddDays(30);
   public const decimal HourlyWage = 50.00M;
+  public const decimal OtherHourlyWage = 55.00M;
   public static readonly DateOnly EffectiveFrom = Today;
   public static readonly Guid SetBy = Guid.CreateVersion7();
   public static readonly Guid NoteId = Guid.CreateVersion7();

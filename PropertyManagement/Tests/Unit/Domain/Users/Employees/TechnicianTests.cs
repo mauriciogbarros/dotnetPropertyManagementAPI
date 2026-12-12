@@ -18,6 +18,7 @@ public class TechnicianTests
     UserTestData.Today,
     hiredBy ?? UserTestData.HiredBy,
     hireDate,
+    UserTestData.HourlyWage,
     UserTestData.EmergencyContact
   );
 
@@ -165,7 +166,13 @@ public class TechnicianTests
   public void IsAssignable_AfterRehire_IsTrue()
   {
     Technician technician = CreateTerminatedTechnician();
-    technician.Rehire(UserTestData.Today, UserTestData.ActorId, UserTestData.Today);
+    technician.Rehire
+    (
+      UserTestData.RehireDate,
+      UserTestData.ActorId,
+      UserTestData.RehireDate,
+      UserTestData.HourlyWage
+    );
 
     Assert.True(technician.IsAssignable);
   }

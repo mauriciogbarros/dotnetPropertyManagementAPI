@@ -15,6 +15,7 @@ public sealed class Manager : Employee
     DateOnly today,
     Guid hiredBy,
     DateOnly? hireDate,
+    decimal hourlyWage,
     EmergencyContact emergencyContact
   ) : base
   (
@@ -26,6 +27,7 @@ public sealed class Manager : Employee
     today,
     hiredBy,
     hireDate,
+    hourlyWage,
     emergencyContact
   )
   { }

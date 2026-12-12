@@ -19,6 +19,7 @@ public class ManagerTests
     UserTestData.Today,
     hiredBy ?? UserTestData.HiredBy,
     hireDate,
+    UserTestData.HourlyWage,
     UserTestData.EmergencyContact
   );
 

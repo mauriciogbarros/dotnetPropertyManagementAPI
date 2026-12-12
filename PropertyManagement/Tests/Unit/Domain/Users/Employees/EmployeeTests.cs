@@ -21,6 +21,7 @@ public class EmployeeTests
     UserTestData.Today,
     hiredBy ?? UserTestData.HiredBy,
     hireDate,
+    UserTestData.HourlyWage,
     emergencyContact ?? UserTestData.EmergencyContact
   );
 
@@ -86,6 +87,10 @@ public class EmployeeTests
     Assert.Equal(hireDate, employee.HireDate);
     Assert.Equal(UserTestData.EmergencyContact, employee.EmergencyContact);
     AssertActiveWithoutTermination(employee);
+    Assert.Equal
+    (
+      UserTestData.HourlyWage, employee.GetWageOn(hireDate)?.HourlyWage
+    );
   }
 
   [Fact]
@@ -132,9 +137,24 @@ public class EmployeeTests
         UserTestData.Today,
         UserTestData.HiredBy,
         null,
+        UserTestData.HourlyWage,
         null!
       )
     );
+
+  [Fact]
+  public void Constructor_WithValidData_CreatesOpenFirstWageFromHireDate()
+  {
+    DateOnly hireDate = UserTestData.Today.AddDays(7);
+    TestEmployee employee = CreateEmployee(hireDate: hireDate);
+
+    Wage wage = Assert.Single(employee.WageHistory);
+    Assert.Equal
+    (
+      new Wage(UserTestData.HourlyWage, hireDate, null, UserTestData.HiredBy, null),
+      wage
+    );
+  }
 
   [Theory]
   [InlineData(null)]
@@ -179,6 +199,90 @@ public class EmployeeTests
       () => employee.UpdateEmergencyContact(UserTestData.OtherEmergencyContact)
     );
     Assert.Equal(UserTestData.EmergencyContact, employee.EmergencyContact);
+  }
+
+  [Fact]
+  public void GetWageOn_OnFirstDay_ReturnsWage()
+  {
+    TestEmployee employee = CreateEmployee(hireDate: UserTestData.Today);
+
+    Assert.Equal
+    (
+      UserTestData.HourlyWage,
+      employee.GetWageOn(UserTestData.Today)?.HourlyWage
+    );
+  }
+
+  [Fact]
+  public void GetWageOn_InsidePeriod_ReturnsWage()
+  {
+    TestEmployee employee = CreateEmployee(hireDate: UserTestData.Today);
+
+    Assert.Equal
+    (
+      UserTestData.HourlyWage,
+      employee.GetWageOn(UserTestData.Today.AddDays(1))?.HourlyWage
+    );
+  }
+
+  [Fact]
+  public void GetWageOn_OnLastDay_ReturnsWage()
+  {
+    TestEmployee employee = CreatePendingTerminationEmployee();
+    employee.CallFinalizeTerminationCore
+    (
+      UserTestData.TerminationDate, UserTestData.ActorId
+    );
+
+    Assert.Equal
+    (
+      UserTestData.HourlyWage,
+      employee.GetWageOn(UserTestData.TerminationDate)?.HourlyWage
+    );
+  }
+
+  [Fact]
+  public void GetWageOn_DayAfterClose_ReturnsNull()
+  {
+    TestEmployee employee = CreatePendingTerminationEmployee();
+    employee.CallFinalizeTerminationCore
+    (
+      UserTestData.TerminationDate, UserTestData.ActorId
+    );
+
+    Assert.Null(employee.GetWageOn(UserTestData.TerminationDate.AddDays(1)));
+  }
+
+  // Uses a closed wage: an open wage would hide a precedence bug in GetWageOn.
+  [Fact]
+  public void GetWageOn_DayBeforeHire_ReturnsNull()
+  {
+    TestEmployee employee = CreateTerminatedEmployee();
+
+    Assert.Null(employee.GetWageOn(employee.HireDate.AddDays(-1)));
+  }
+
+  [Fact]
+  public void GetWageOn_GapBetweenTerminationAndRehire_ReturnsNull()
+  {
+    TestEmployee employee = CreatePendingTerminationEmployee();
+    employee.CallFinalizeTerminationCore
+    (
+      UserTestData.TerminationDate, UserTestData.ActorId
+    );
+    employee.Rehire
+    (
+      UserTestData.RehireDate,
+      UserTestData.ActorId,
+      UserTestData.RehireDate,
+      UserTestData.OtherHourlyWage
+    );
+
+    Assert.Null
+    (
+      employee.GetWageOn(UserTestData.TerminationDate.AddDays(1))
+    );
+    Assert.Null(employee.GetWageOn(UserTestData.RehireDate.AddDays(-1)));
   }
 
   [Fact]
@@ -444,11 +548,69 @@ public class EmployeeTests
   }
 
   [Fact]
+  public void FinalizeTermination_OnTerminationDate_ClosesWageOnTerminationDate()
+  {
+    TestEmployee employee = CreatePendingTerminationEmployee();
+    employee.CallFinalizeTerminationCore
+    (
+      UserTestData.TerminationDate, UserTestData.ActorId
+    );
+
+    Wage wage = Assert.Single(employee.WageHistory);
+    Assert.Equal(UserTestData.TerminationDate, wage.EffectiveTo);
+  }
+
+  [Fact]
+  public void FinalizeTermination_BeforeTerminationDate_ClosesWageOnToday()
+  {
+    TestEmployee employee = CreatePendingTerminationEmployee();
+    employee.CallFinalizeTerminationCore(UserTestData.Today, UserTestData.ActorId);
+
+    Wage wage = Assert.Single(employee.WageHistory);
+    Assert.Equal(UserTestData.Today, wage.EffectiveTo);
+  }
+
+  [Fact]
+  public void FinalizeTermination_AfterTerminationDate_ClosesWageOnTerminationDate()
+  {
+    TestEmployee employee = CreatePendingTerminationEmployee(UserTestData.Today);
+    employee.CallFinalizeTerminationCore
+    (
+      UserTestData.Today.AddDays(3), UserTestData.ActorId
+    );
+
+    Wage wage = Assert.Single(employee.WageHistory);
+    Assert.Equal(UserTestData.Today, wage.EffectiveTo);
+  }
+
+  [Fact]
+  public void FinalizeTermination_BeforeHireDate_ThrowsAndKeepsWageOpen()
+  {
+    DateOnly hireDate = UserTestData.Today.AddDays(10);
+    TestEmployee employee = CreateEmployee(hireDate: hireDate);
+    employee.InitiateTermination(hireDate, UserTestData.Today, UserTestData.ActorId);
+
+    Assert.Throws<InvalidOperationException>
+    (
+      () => employee.CallFinalizeTerminationCore(UserTestData.Today, UserTestData.ActorId)
+    );
+    AssertPendingTermination(employee, hireDate);
+    Wage wage = Assert.Single(employee.WageHistory);
+    Assert.Null(wage.EffectiveTo);
+  }
+
+  [Fact]
   public void Rehire_WhenTerminated_ReactivatesWithNewHireData()
   {
     TestEmployee employee = CreateTerminatedEmployee();
     DateOnly newHireDate = UserTestData.Today.AddDays(7);
-    employee.Rehire(newHireDate, UserTestData.OtherActorId, UserTestData.Today);
+    employee.Rehire
+    (
+      newHireDate,
+      UserTestData.OtherActorId,
+      UserTestData.Today,
+      UserTestData.HourlyWage
+    );
 
     Assert.Equal(newHireDate, employee.HireDate);
     Assert.Equal(UserTestData.OtherActorId, employee.HiredBy);
@@ -461,7 +623,10 @@ public class EmployeeTests
     TestEmployee employee = CreateTerminatedEmployee();
     employee.Rehire
     (
-      UserTestData.RehireDate, UserTestData.OtherActorId, UserTestData.RehireDate
+      UserTestData.RehireDate,
+      UserTestData.OtherActorId,
+      UserTestData.RehireDate,
+      UserTestData.HourlyWage
     );
 
     Assert.Equal(UserTestData.RehireDate, employee.HireDate);
@@ -478,7 +643,8 @@ public class EmployeeTests
       (
         UserTestData.RehireDate.AddDays(-1),
         UserTestData.OtherActorId,
-        UserTestData.RehireDate
+        UserTestData.RehireDate,
+        UserTestData.HourlyWage
       )
     );
     AssertTerminated(employee);
@@ -493,7 +659,13 @@ public class EmployeeTests
 
     Assert.Throws<ArgumentException>
     (
-      () => employee.Rehire(UserTestData.Today, Guid.Empty, UserTestData.Today)
+      () => employee.Rehire
+      (
+        UserTestData.Today,
+        Guid.Empty,
+        UserTestData.Today,
+        UserTestData.HourlyWage
+      )
     );
     AssertTerminated(employee);
     Assert.Equal(UserTestData.HiredBy, employee.HiredBy);
@@ -510,7 +682,8 @@ public class EmployeeTests
       (
         UserTestData.Today,
         UserTestData.OtherActorId,
-        UserTestData.Today
+        UserTestData.Today,
+        UserTestData.HourlyWage
       )
     );
     AssertActiveWithoutTermination(employee);
@@ -528,10 +701,84 @@ public class EmployeeTests
       (
         UserTestData.Today,
         UserTestData.OtherActorId,
-        UserTestData.Today
+        UserTestData.Today,
+        UserTestData.HourlyWage
       )
     );
     AssertPendingTermination(employee, UserTestData.TerminationDate);
+  }
+
+  [Fact]
+  public void Rehire_WhenTerminated_AddsOpenWageFromRehireDate()
+  {
+    TestEmployee employee = CreateTerminatedEmployee();
+    employee.Rehire
+    (
+      UserTestData.RehireDate,
+      UserTestData.OtherActorId,
+      UserTestData.RehireDate,
+      UserTestData.OtherHourlyWage
+    );
+
+    Assert.Equal(2, employee.WageHistory.Count);
+    Assert.Equal
+    (
+      new Wage
+      (
+        UserTestData.OtherHourlyWage,
+        UserTestData.RehireDate,
+        null,
+        UserTestData.OtherActorId,
+        null
+      ),
+      employee.GetWageOn(UserTestData.RehireDate)
+    );
+  }
+
+  [Fact]
+  public void Rehire_WhenTerminated_KeepsPreviousWageClosed()
+  {
+    TestEmployee employee = CreateTerminatedEmployee();
+    employee.Rehire
+    (
+      UserTestData.RehireDate,
+      UserTestData.OtherActorId,
+      UserTestData.RehireDate,
+      UserTestData.OtherHourlyWage
+    );
+
+    Assert.Equal
+    (
+      new Wage
+      (
+        UserTestData.HourlyWage,
+        UserTestData.Today,
+        UserTestData.Today,
+        UserTestData.HiredBy,
+        null
+      ),
+      employee.GetWageOn(UserTestData.Today)
+    );
+  }
+
+  [Fact]
+  public void Rehire_OnTerminationDate_ThrowsAndAddsNoWage()
+  {
+    TestEmployee employee = CreateTerminatedEmployee();
+
+    Assert.Throws<ArgumentException>
+    (
+      () => employee.Rehire
+      (
+        UserTestData.Today,
+        UserTestData.OtherActorId,
+        UserTestData.Today,
+        UserTestData.OtherHourlyWage
+      )
+    );
+    AssertTerminated(employee);
+    Wage wage = Assert.Single(employee.WageHistory);
+    Assert.Equal(UserTestData.Today, wage.EffectiveTo);
   }
 
   private sealed class TestEmployee
@@ -544,6 +791,7 @@ public class EmployeeTests
     DateOnly today,
     Guid hiredBy,
     DateOnly? hireDate,
+    decimal hourlyWage,
     EmergencyContact emergencyContact
   ) : Employee
   (
@@ -555,6 +803,7 @@ public class EmployeeTests
     today,
     hiredBy,
     hireDate,
+    hourlyWage,
     emergencyContact
   )
   {
